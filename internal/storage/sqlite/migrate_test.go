@@ -1,0 +1,195 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"testing"
+)
+
+func TestMigrateCreatesSchema(t *testing.T) {
+	store := openTestStore(t)
+
+	rows, err := store.db.Query(`
+SELECT name
+FROM sqlite_master
+WHERE type = 'table'
+ORDER BY name`)
+	if err != nil {
+		t.Fatalf("query tables: %v", err)
+	}
+	defer rows.Close()
+
+	var got []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan table: %v", err)
+		}
+		got = append(got, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate tables: %v", err)
+	}
+
+	want := []string{
+		"access_tokens",
+		"oauth_accounts",
+		"oauth_flows",
+		"schema_migrations",
+		"token_sessions",
+		"users",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("tables = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("tables = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestMigrateIsIdempotent(t *testing.T) {
+	store := openTestStore(t)
+
+	if err := store.Migrate(context.Background()); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var count int
+	err := store.db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version = 1`).Scan(&count)
+	if err != nil {
+		t.Fatalf("query schema_migrations: %v", err)
+	}
+	if got, want := count, 1; got != want {
+		t.Fatalf("migration count = %d, want %d", got, want)
+	}
+}
+
+func TestForeignKeysAreEnforced(t *testing.T) {
+	store := openTestStore(t)
+
+	_, err := store.db.Exec(`
+INSERT INTO oauth_accounts (
+	id,
+	user_id,
+	provider,
+	provider_user_id,
+	created_at,
+	updated_at
+) VALUES (?, ?, ?, ?, ?, ?)`,
+		"acct_test",
+		"missing_user",
+		"github",
+		"12345",
+		"2026-04-28T00:00:00Z",
+		"2026-04-28T00:00:00Z",
+	)
+	if err == nil {
+		t.Fatal("insert oauth account error = nil, want foreign key error")
+	}
+}
+
+func TestProviderUserIDIsUnique(t *testing.T) {
+	store := openTestStore(t)
+
+	insertUser(t, store.db, "user_1")
+	insertUser(t, store.db, "user_2")
+	insertAccount(t, store.db, "acct_1", "user_1", "12345")
+
+	_, err := store.db.Exec(`
+INSERT INTO oauth_accounts (
+	id,
+	user_id,
+	provider,
+	provider_user_id,
+	created_at,
+	updated_at
+) VALUES (?, ?, ?, ?, ?, ?)`,
+		"acct_2",
+		"user_2",
+		"github",
+		"12345",
+		"2026-04-28T00:00:00Z",
+		"2026-04-28T00:00:00Z",
+	)
+	if err == nil {
+		t.Fatal("insert duplicate provider user ID error = nil, want unique constraint error")
+	}
+}
+
+func TestOpenRejectsEmptyPath(t *testing.T) {
+	_, err := Open(context.Background(), " ")
+	if err == nil {
+		t.Fatal("Open() error = nil, want non-nil")
+	}
+
+	if got, want := err.Error(), "sqlite path must not be empty"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func openTestStore(t *testing.T) *Store {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "go-auth-test.db")
+	store, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	if err := store.Migrate(context.Background()); err != nil {
+		store.Close()
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+	return store
+}
+
+func insertUser(t *testing.T, db *sql.DB, id string) {
+	t.Helper()
+
+	_, err := db.Exec(`
+INSERT INTO users (
+	id,
+	display_name,
+	created_at,
+	updated_at
+) VALUES (?, ?, ?, ?)`,
+		id,
+		"Test User",
+		"2026-04-28T00:00:00Z",
+		"2026-04-28T00:00:00Z",
+	)
+	if err != nil {
+		t.Fatalf("insert user %q: %v", id, err)
+	}
+}
+
+func insertAccount(t *testing.T, db *sql.DB, id, userID, providerUserID string) {
+	t.Helper()
+
+	_, err := db.Exec(`
+INSERT INTO oauth_accounts (
+	id,
+	user_id,
+	provider,
+	provider_user_id,
+	created_at,
+	updated_at
+) VALUES (?, ?, ?, ?, ?, ?)`,
+		id,
+		userID,
+		"github",
+		providerUserID,
+		"2026-04-28T00:00:00Z",
+		"2026-04-28T00:00:00Z",
+	)
+	if err != nil {
+		t.Fatalf("insert account %q: %v", id, err)
+	}
+}

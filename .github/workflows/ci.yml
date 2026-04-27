@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install SQLite development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal)"
+
+      - name: Test
+        run: go test -mod=vendor -tags libsqlite3 ./...
+
+      - name: Vet
+        run: go vet -mod=vendor -tags libsqlite3 ./...
+
+      - name: Build
+        run: go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth

@@ -1,0 +1,24 @@
+[[tools]]
+name = "Go"
+command = "go"
+required = true
+
+[[tools]]
+name = "gofmt"
+command = "gofmt"
+required = true
+
+[[tools]]
+name = "C compiler"
+command = "cc"
+required = true
+
+[[tools]]
+name = "Jujutsu"
+command = "jj"
+required = true
+
+[[tools]]
+name = "Beads"
+command = "bd"
+required = true

@@ -1,0 +1,9 @@
+/go-auth
+*.test
+coverage.out
+.env
+
+# go-sqlite3 can either compile the bundled SQLite amalgamation or link against
+# the system SQLite library. We use -tags libsqlite3 and do not track the large
+# amalgamation file.
+/vendor/github.com/mattn/go-sqlite3/sqlite3-binding.c
