@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/oauth"
 	"github.com/rnaudi/go-auth/internal/session"
 )
 
@@ -86,12 +85,12 @@ func testConfig(overrides Config) Config {
 
 type testStore struct{}
 
-func (testStore) CreateOAuthFlow(context.Context, oauth.Flow) error {
+func (testStore) CreateOAuthFlow(context.Context, Flow) error {
 	return errors.New("not implemented")
 }
 
-func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (oauth.Flow, error) {
-	return oauth.Flow{}, errors.New("not implemented")
+func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (Flow, error) {
+	return Flow{}, errors.New("not implemented")
 }
 
 func (testStore) CreateLoginSession(context.Context, session.Login) (session.LoginResult, error) {

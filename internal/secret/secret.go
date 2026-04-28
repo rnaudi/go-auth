@@ -11,6 +11,9 @@ import (
 
 // NewURL returns n bytes of cryptographic randomness encoded for URL use.
 func NewURL(n int) (string, error) {
+	if n <= 0 {
+		return "", fmt.Errorf("random byte count must be positive")
+	}
 	b := make([]byte, n)
 	if _, err := io.ReadFull(rand.Reader, b); err != nil {
 		return "", fmt.Errorf("read random value: %w", err)

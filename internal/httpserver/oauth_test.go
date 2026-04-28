@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/rnaudi/go-auth/internal/auth"
-	"github.com/rnaudi/go-auth/internal/oauth/pkce"
 	"github.com/rnaudi/go-auth/internal/session"
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
@@ -656,5 +656,6 @@ func countRows(t *testing.T, db *sql.DB, table string) int {
 }
 
 func codeChallengeForTest(verifier string) string {
-	return pkce.Challenge(verifier)
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }

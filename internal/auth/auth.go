@@ -15,9 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/oauth"
-	"github.com/rnaudi/go-auth/internal/oauth/github"
-	"github.com/rnaudi/go-auth/internal/oauth/pkce"
+	"github.com/rnaudi/go-auth/internal/auth/github"
 	"github.com/rnaudi/go-auth/internal/secret"
 	"github.com/rnaudi/go-auth/internal/session"
 )
@@ -31,8 +29,8 @@ const (
 
 // A Store persists OAuth and token-session state.
 type Store interface {
-	CreateOAuthFlow(context.Context, oauth.Flow) error
-	ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (oauth.Flow, error)
+	CreateOAuthFlow(context.Context, Flow) error
+	ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (Flow, error)
 	CreateLoginSession(context.Context, session.Login) (session.LoginResult, error)
 	RotateRefreshToken(context.Context, session.RefreshRotation) (session.RefreshRotationResult, error)
 	RevokeRefreshToken(context.Context, session.RefreshRevocation) error
@@ -153,12 +151,12 @@ func (s *Service) HandleGitHubStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := oauth.NewState()
+	state, err := newOAuthState()
 	if err != nil {
 		writeSafeError(w, http.StatusInternalServerError)
 		return
 	}
-	verifier, err := pkce.NewVerifier()
+	verifier, err := newPKCEVerifier()
 	if err != nil {
 		writeSafeError(w, http.StatusInternalServerError)
 		return
@@ -170,8 +168,8 @@ func (s *Service) HandleGitHubStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := s.now()
-	flow := oauth.Flow{
-		Provider:           oauth.ProviderGitHub,
+	flow := Flow{
+		Provider:           ProviderGitHub,
 		StateHash:          secret.Hash(state),
 		CodeVerifierSecret: verifierSecret,
 		RedirectTarget:     target,
@@ -188,7 +186,7 @@ func (s *Service) HandleGitHubStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	redirect(w, s.github.AuthCodeURL(s.callbackURL(), state, pkce.Challenge(verifier)))
+	redirect(w, s.github.AuthCodeURL(s.callbackURL(), state, codeChallenge(verifier)))
 }
 
 // HandleGitHubCallback completes a GitHub OAuth authorization flow.
@@ -200,7 +198,7 @@ func (s *Service) HandleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flow, err := s.store.ConsumeOAuthFlow(r.Context(), oauth.ProviderGitHub, secret.Hash(state), s.now())
+	flow, err := s.store.ConsumeOAuthFlow(r.Context(), ProviderGitHub, secret.Hash(state), s.now())
 	if err != nil {
 		writeSafeError(w, http.StatusBadRequest)
 		return
@@ -240,7 +238,7 @@ func (s *Service) HandleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		SessionID:     ids.SessionID,
 		AccessTokenID: ids.AccessTokenID,
 		ProviderUser: session.ProviderUser{
-			Provider: oauth.ProviderGitHub,
+			Provider: ProviderGitHub,
 			ID:       user.ID,
 			Login:    user.Login,
 			Name:     user.Name,

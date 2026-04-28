@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/oauth"
+	"github.com/rnaudi/go-auth/internal/auth"
 	"github.com/rnaudi/go-auth/internal/secret"
 	"github.com/rnaudi/go-auth/internal/session"
 )
@@ -31,8 +31,8 @@ func TestConsumeOAuthFlowIsSingleUse(t *testing.T) {
 	}
 
 	_, err = store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
-	if !errors.Is(err, oauth.ErrFlowConsumed) {
-		t.Fatalf("second ConsumeOAuthFlow() error = %v, want %v", err, oauth.ErrFlowConsumed)
+	if !errors.Is(err, auth.ErrFlowConsumed) {
+		t.Fatalf("second ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrFlowConsumed)
 	}
 }
 
@@ -49,8 +49,8 @@ func TestConsumeOAuthFlowRejectsExpiredFlow(t *testing.T) {
 	}
 
 	_, err := store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
-	if !errors.Is(err, oauth.ErrFlowExpired) {
-		t.Fatalf("ConsumeOAuthFlow() error = %v, want %v", err, oauth.ErrFlowExpired)
+	if !errors.Is(err, auth.ErrFlowExpired) {
+		t.Fatalf("ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrFlowExpired)
 	}
 }
 
@@ -480,10 +480,10 @@ WHERE id = ?`,
 	}
 }
 
-func testOAuthFlow(now time.Time) oauth.Flow {
-	return oauth.Flow{
+func testOAuthFlow(now time.Time) auth.Flow {
+	return auth.Flow{
 		ID:                 "flow_test",
-		Provider:           oauth.ProviderGitHub,
+		Provider:           auth.ProviderGitHub,
 		StateHash:          secret.Hash("state-test"),
 		CodeVerifierSecret: []byte("encrypted-verifier-test"),
 		RedirectTarget:     "/done",
@@ -498,7 +498,7 @@ func testLoginSession(suffix string, now time.Time) session.Login {
 		AccountID:        "acct_" + suffix,
 		SessionID:        "ses_" + suffix,
 		AccessTokenID:    "atk_" + suffix,
-		ProviderUser:     session.ProviderUser{Provider: oauth.ProviderGitHub, ID: "12345", Login: "octo" + suffix, Name: "Octo " + suffix, Email: suffix + "@example.test"},
+		ProviderUser:     session.ProviderUser{Provider: auth.ProviderGitHub, ID: "12345", Login: "octo" + suffix, Name: "Octo " + suffix, Email: suffix + "@example.test"},
 		RefreshTokenHash: secret.Hash("refresh-" + suffix),
 		CSRFTokenHash:    secret.Hash("csrf-" + suffix),
 		AccessTokenHash:  secret.Hash("access-" + suffix),

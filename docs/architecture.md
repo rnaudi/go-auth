@@ -40,15 +40,14 @@ boundaries:
 - config layer: runtime environment loading and validation
 - secret primitive layer: high-entropy URL-safe secret generation and lookup
   hashing
-- OAuth layer: durable flow state, provider identifiers, state, and PKCE
-- provider layer: GitHub OAuth URL construction, code exchange, and user fetch
+- GitHub provider client layer: authorization URL construction, code exchange,
+  and user fetch
 - session layer: local token-session DTOs, token issuance, token names, and
   refresh/revoke classifications
-- auth layer: orchestration across request state, provider calls, session
-  state, storage, and HTTP responses
+- auth layer: OAuth flow state, PKCE mechanics, orchestration across request
+  state, provider calls, session state, storage, and HTTP responses
 - HTTP layer: routing, request parsing, status codes, and JSON responses
 - storage layer: users, GitHub account links, OAuth flows, and token sessions
-- provider adapter: GitHub only in the MVP
 
 The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
 exist today for the login start, callback, refresh, revoke, and in-process
@@ -129,15 +128,17 @@ behavior, provider calls, local session creation, refresh-token rotation, CSRF
 proof checking, replay handling, logout, cookie delivery, and in-process
 opaque access-token validation.
 
-The auth layer should not own reusable primitives. PKCE, provider calls,
-high-entropy secret generation, token-session DTOs, and storage-domain types
-belong in smaller packages with explicit APIs.
+The auth layer should not own reusable resource clients or token-session
+primitives. Provider HTTP calls, high-entropy secret generation, and
+token-session DTOs belong in smaller packages with explicit APIs.
+For the GitHub-only MVP, PKCE and OAuth flow records are not standalone
+packages; they are small mechanics of the auth flow. Extract them only when a
+second provider or caller makes them a real reusable API.
 
 ### Primitive and Provider Packages
 
-Implemented responsibility: expose reusable internal APIs for OAuth flow state,
-PKCE verifier/challenge calculation, GitHub provider calls, high-entropy
-secret handling, and token-session state.
+Implemented responsibility: expose reusable internal APIs for GitHub provider
+calls, high-entropy secret handling, and token-session state.
 
 These packages are intentionally under `internal/`. They are not external
 module contracts, but within this repository they are component APIs and should

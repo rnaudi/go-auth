@@ -112,8 +112,10 @@ The implementation should follow the standard-library quality bar:
 - explicit protocol steps
 - predictable errors
 - no framework-shaped OAuth abstraction in the first provider
-- reusable package APIs for provider, PKCE, secret, and token-session
-  primitives rather than a broad auth catch-all package
+- reusable package APIs for the provider HTTP client, secret handling, and
+  token-session primitives
+- PKCE and OAuth state mechanics kept close to the GitHub auth flow until a
+  second caller proves they need a package
 - tests written with the Go standard library by default
 
 ## Context

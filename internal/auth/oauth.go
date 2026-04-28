@@ -1,7 +1,8 @@
-// Package oauth defines provider-neutral OAuth flow state.
-package oauth
+package auth
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"time"
 
@@ -27,7 +28,15 @@ type Flow struct {
 	ExpiresAt          time.Time
 }
 
-// NewState returns a URL-safe OAuth state value.
-func NewState() (string, error) {
+func newOAuthState() (string, error) {
 	return secret.NewURL(32)
+}
+
+func newPKCEVerifier() (string, error) {
+	return secret.NewURL(32)
+}
+
+func codeChallenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }

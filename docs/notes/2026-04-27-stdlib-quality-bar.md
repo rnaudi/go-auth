@@ -56,6 +56,15 @@ only hides coupling. Split code when the new package is reusable on its own,
 has a clear contract, and lowers dependency pressure on the orchestration
 layer.
 
+Do not create anemic packages. A package that only exports constants, sentinel
+errors, a DTO, or one or two helpers is usually worse than keeping that code in
+the package that uses it. The `vrnvu/go-sql` example is a useful shape: packages
+map to durable components such as `client`, `query`, `workerpool`, and
+`metrics`; local mechanics stay local until they earn a package boundary.
+Matklad's concrete-abstraction rule is the same warning in another form: when
+all uses are concrete, a generic abstraction often adds names and indirection
+without semantic compression.
+
 For new feature work, inspect the relevant Go standard library source when an
 analog exists. For example, compare HTTP work with `net/http`, storage work
 with `database/sql`, tests with `testing` and `httptest`, lifecycle work with

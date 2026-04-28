@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/oauth"
+	"github.com/rnaudi/go-auth/internal/auth"
 	sessionpkg "github.com/rnaudi/go-auth/internal/session"
 )
 
 // CreateOAuthFlow stores an in-progress OAuth flow.
-func (s *Store) CreateOAuthFlow(ctx context.Context, flow oauth.Flow) error {
+func (s *Store) CreateOAuthFlow(ctx context.Context, flow auth.Flow) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO oauth_flows (
 	id,
@@ -38,16 +38,16 @@ INSERT INTO oauth_flows (
 }
 
 // ConsumeOAuthFlow marks the flow identified by stateHash as used.
-func (s *Store) ConsumeOAuthFlow(ctx context.Context, provider string, stateHash []byte, now time.Time) (oauth.Flow, error) {
+func (s *Store) ConsumeOAuthFlow(ctx context.Context, provider string, stateHash []byte, now time.Time) (auth.Flow, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("begin consume oauth flow: %w", err)
+		return auth.Flow{}, fmt.Errorf("begin consume oauth flow: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
 	}()
 
-	var flow oauth.Flow
+	var flow auth.Flow
 	var createdAt, expiresAt string
 	var consumedAt sql.NullString
 	err = tx.QueryRowContext(ctx, `
@@ -67,25 +67,25 @@ WHERE provider = ? AND state_hash = ?`,
 		&consumedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return oauth.Flow{}, oauth.ErrFlowNotFound
+		return auth.Flow{}, auth.ErrFlowNotFound
 	}
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("lookup oauth flow: %w", err)
+		return auth.Flow{}, fmt.Errorf("lookup oauth flow: %w", err)
 	}
 
 	flow.CreatedAt, err = parseTime(createdAt)
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("parse oauth flow created time: %w", err)
+		return auth.Flow{}, fmt.Errorf("parse oauth flow created time: %w", err)
 	}
 	flow.ExpiresAt, err = parseTime(expiresAt)
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("parse oauth flow expiry: %w", err)
+		return auth.Flow{}, fmt.Errorf("parse oauth flow expiry: %w", err)
 	}
 	if consumedAt.Valid {
-		return oauth.Flow{}, oauth.ErrFlowConsumed
+		return auth.Flow{}, auth.ErrFlowConsumed
 	}
 	if !flow.ExpiresAt.After(now) {
-		return oauth.Flow{}, oauth.ErrFlowExpired
+		return auth.Flow{}, auth.ErrFlowExpired
 	}
 
 	res, err := tx.ExecContext(ctx, `
@@ -96,18 +96,18 @@ WHERE id = ? AND consumed_at IS NULL`,
 		flow.ID,
 	)
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("consume oauth flow: %w", err)
+		return auth.Flow{}, fmt.Errorf("consume oauth flow: %w", err)
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return oauth.Flow{}, fmt.Errorf("count consumed oauth flow rows: %w", err)
+		return auth.Flow{}, fmt.Errorf("count consumed oauth flow rows: %w", err)
 	}
 	if affected != 1 {
-		return oauth.Flow{}, oauth.ErrFlowConsumed
+		return auth.Flow{}, auth.ErrFlowConsumed
 	}
 
 	if err := tx.Commit(); err != nil {
-		return oauth.Flow{}, fmt.Errorf("commit consume oauth flow: %w", err)
+		return auth.Flow{}, fmt.Errorf("commit consume oauth flow: %w", err)
 	}
 	return flow, nil
 }

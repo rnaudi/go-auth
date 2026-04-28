@@ -25,6 +25,13 @@ should derive work from an explicit root context such as `signal.NotifyContext`.
 - Treat a package as a reusable API boundary and a file as an editing
   convenience. Do not split files unless the resulting package API has a clear
   responsibility and contract.
+- Avoid anemic packages. A package with only constants, sentinel errors, a DTO,
+  or one or two helpers usually has not earned the boundary.
+- Apply the concrete-abstraction test: if every caller is concrete and no code
+  is genuinely generic over the abstraction, keep the concrete code local.
+- Prefer package shapes like `vrnvu/go-sql`: packages named after durable
+  components with real behavior (`client`, `query`, `workerpool`, `metrics`),
+  with small mechanics kept local to the package that uses them.
 - Keep the command entry point thin. It should load config, wire dependencies,
   start the HTTP server, and exit.
 - Keep environment loading and validation separate from auth logic.
