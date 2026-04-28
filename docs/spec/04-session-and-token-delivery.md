@@ -70,7 +70,7 @@ Current condition:
 - the repo has a Go service with GitHub OAuth start and callback routes
 - the callback issues HTTP-only access and refresh cookies and a readable CSRF
   cookie
-- refresh and revoke endpoints are implemented with CSRF proof, refresh-token
+- refresh and logout endpoints are implemented with CSRF proof, refresh-token
   rotation, replay revocation, and cookie clearing
 - `docs/spec/02-github-oauth-pkce-mvp.md` identifies browser token delivery as
   part of the MVP contract
@@ -102,7 +102,7 @@ MVP.
 - Keep token values unavailable to JavaScript by default.
 - Define CSRF behavior for cookie-authenticated endpoints.
 - Define cookie attributes, scope, local-development behavior, refresh, logout,
-  revoke, and error behavior.
+  and error behavior.
 - Keep the future API-client path open without shipping an underspecified
   hybrid contract.
 - Make the expected tests possible with only the Go standard library.
@@ -111,7 +111,8 @@ MVP.
 
 - JSON bearer-token delivery for browser clients.
 - CLI login, device authorization, personal access tokens, or machine clients.
-- OAuth provider behavior, token introspection, OpenID Connect, or JWKS.
+- OAuth authorization-server behavior, token introspection, OpenID Connect
+  provider behavior, or JWKS.
 - A frontend storage strategy for bearer tokens.
 - Cross-domain SSO across unrelated registrable domains.
 - Production deployment topology or reverse-proxy configuration.
@@ -141,10 +142,10 @@ The browser OAuth flow is cookie-based only.
 
 Browser clients:
 
-- start login with `GET /oauth/github/start`
-- complete login through `GET /oauth/github/callback`
+- start login with `GET /login/github`
+- complete login through `GET /login/github/callback`
 - receive credential cookies from `go-auth`
-- call refresh and revoke endpoints with cookies
+- call refresh and logout endpoints with cookies
 - do not read, store, or forward token values in JavaScript
 
 API clients and CLIs:
@@ -169,7 +170,7 @@ Recommended cookies:
 | Cookie | Purpose | Path | Lifetime | JavaScript access |
 | --- | --- | --- | --- | --- |
 | `go_auth_access` | Short-lived local access credential | `/` or the protected application path | access-token TTL | `HttpOnly` |
-| `go_auth_refresh` | Refresh credential for the current token session | `/oauth/token/refresh` and `/oauth/token/revoke` if practical; otherwise `/oauth/token` | refresh-token TTL | `HttpOnly` |
+| `go_auth_refresh` | Refresh credential for the current token session | `/session` | refresh-token TTL | `HttpOnly` |
 | `go_auth_csrf` | CSRF value for state-changing browser requests | `/` | session or refresh-token TTL | readable by JavaScript |
 
 Required attributes for credential cookies in production:
@@ -212,8 +213,8 @@ Cookie-authenticated state-changing endpoints require CSRF protection.
 
 Covered endpoints:
 
-- `POST /oauth/token/refresh`
-- `POST /oauth/token/revoke`
+- `POST /session/refresh`
+- `DELETE /session`
 - any future cookie-authenticated unsafe method
 
 The MVP should require both:
@@ -258,7 +259,7 @@ security decision and must not be introduced as a convenience change.
 
 ## Refresh Behavior
 
-`POST /oauth/token/refresh` uses the refresh cookie and CSRF proof.
+`POST /session/refresh` uses the refresh cookie and CSRF proof.
 
 On success:
 
@@ -282,10 +283,11 @@ On failure:
 Refresh-token reuse should revoke the affected token family or session unless a
 future spec chooses a narrower incident response.
 
-## Logout and Revoke Behavior
+## Logout Behavior
 
-`POST /oauth/token/revoke` revokes the current browser token session. It uses
-credential cookies and CSRF proof.
+`DELETE /session` logs out the current browser session by revoking the current
+token session or refresh-token family. It uses credential cookies and CSRF
+proof.
 
 On success:
 
@@ -358,7 +360,7 @@ Test coverage should include:
 - refresh requires a valid refresh cookie and CSRF proof
 - refresh rotates the refresh token and replaces cookies
 - refresh rejects missing, expired, revoked, consumed, or reused refresh tokens
-- revoke clears cookies and revokes the current session
+- logout clears cookies and revokes the current session
 - unsafe methods reject missing or mismatched CSRF proof
 - local HTTP mode omits `Secure` only when explicitly configured for localhost
 - error responses do not contain supplied token, cookie, OAuth, PKCE, or
@@ -404,14 +406,14 @@ Costs:
   refresh-token values in JSON, HTML, URLs, or redirects.
 - Refresh uses the refresh cookie, requires CSRF proof, rotates refresh tokens,
   and replaces credential cookies.
-- Revoke uses CSRF proof, revokes the current token session, and clears
+- Logout uses CSRF proof, revokes the current token session, and clears
   credential cookies.
 - CSRF failures do not rotate or revoke valid sessions.
 - Error responses are stable, bounded, and do not echo secret or bearer values.
 - Local plain-HTTP cookie mode is explicitly restricted to localhost
   development.
 - Handler tests use `net/http/httptest` and standard-library assertions.
-- Tests cover cookie attributes, CSRF rejection, refresh rotation, revoke
+- Tests cover cookie attributes, CSRF rejection, refresh rotation, logout
   behavior, local-dev cookie behavior, and secret redaction.
 
 ## Open Questions

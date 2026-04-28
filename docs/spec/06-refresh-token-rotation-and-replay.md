@@ -94,7 +94,7 @@ Current condition:
 ## Non-goals
 
 - Password reset, password login, or password storage.
-- OAuth provider behavior.
+- OAuth authorization-server behavior.
 - OpenID Connect provider behavior.
 - Third-party client registration.
 - Device authorization flow.
@@ -217,7 +217,7 @@ event classes.
 
 ### Successful Refresh
 
-`POST /oauth/token/refresh` accepts the current refresh token through the
+`POST /session/refresh` accepts the current refresh token through the
 refresh cookie specified in `docs/spec/04-session-and-token-delivery.md`.
 
 On success, `go-auth` must atomically:
@@ -269,7 +269,7 @@ identify the session.
 ### Revoking a Family
 
 Revoking a family stops refresh for one token session. It is the default action
-for logout, refresh-token replay, and explicit current-session revoke.
+for logout and refresh-token replay.
 
 Family revocation must record:
 

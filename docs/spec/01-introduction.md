@@ -5,10 +5,10 @@ weight = 1
 
 # Introduction
 
-`go-auth` should provide a small Go authentication service that starts with a
-GitHub OAuth 2.0 Authorization Code + PKCE login flow. It should turn a
-successful GitHub login into local user identity and first-party credentials
-without becoming a full OAuth or OpenID Connect provider in the MVP.
+`go-auth` should provide a small Go authentication service for signing users in
+through upstream OAuth providers. It starts with GitHub OAuth 2.0 Authorization
+Code + PKCE, then turns a successful GitHub login into local user identity and
+first-party credentials.
 
 ## Purpose
 
@@ -34,10 +34,10 @@ This specification covers the first milestone behavior:
 
 - managing, fetching, generating, storing, or rotating secret values
 - user registration, login, password storage, or account recovery
-- OAuth provider behavior
+- OAuth authorization-server behavior
 - OpenID Connect provider behavior
 - password auth
-- multiple external identity-provider integrations
+- multiple upstream OAuth provider integrations
 - production deployment topology
 
 ## Definitions

@@ -1,6 +1,7 @@
 # Project Architecture
 
-`go-auth` is an early Go authentication product.
+`go-auth` is an early Go authentication product for signing users in through
+upstream OAuth providers.
 
 Current state: the first GitHub OAuth slice exists. It has a command layer,
 runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub OAuth
@@ -11,6 +12,10 @@ Opaque access-token validation exists as an in-process auth service boundary.
 HTTP introspection remains specified but not implemented.
 
 ## System Context
+
+The current architecture serves the first upstream OAuth login slice: GitHub
+login creates a local user session. It is not an OAuth authorization server or
+OpenID Connect provider.
 
 Primary intended users are:
 
@@ -29,7 +34,7 @@ External systems and runtime boundaries include:
 - downstream services that validate `go-auth` credentials
 - a future secret manager
 - SQLite persistence
-- future identity-provider integrations
+- future upstream OAuth provider integrations
 
 ## High-Level Architecture
 
@@ -43,14 +48,14 @@ boundaries:
 - GitHub provider client layer: authorization URL construction, code exchange,
   and user fetch
 - session layer: local token-session DTOs, token issuance, token names, and
-  refresh/revoke classifications
+  refresh/logout classifications
 - auth layer: OAuth flow state, PKCE mechanics, orchestration across request
   state, provider calls, session state, storage, and HTTP responses
 - HTTP layer: routing, request parsing, status codes, and JSON responses
 - storage layer: users, GitHub account links, OAuth flows, and token sessions
 
 The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
-exist today for the login start, callback, refresh, revoke, and in-process
+exist today for the login start, callback, refresh, logout, and in-process
 access-token validation paths.
 
 ## HTTP Surface
@@ -58,10 +63,13 @@ access-token validation paths.
 Implemented:
 
 - `GET /healthz`
-- `GET /oauth/github/start`
-- `GET /oauth/github/callback`
-- `POST /oauth/token/refresh`
-- `POST /oauth/token/revoke`
+- `GET /login/github`
+- `GET /login/github/callback`
+- `POST /session/refresh`
+- `DELETE /session`
+
+These are browser login and local session endpoints. They are not OAuth
+authorization-server endpoints.
 
 ## Request / Data Flow
 
@@ -96,7 +104,7 @@ Implemented token-session flow:
    refresh-token hash, increments the generation, and stores a new access-token
    hash
 4. replay of a rotated refresh token revokes the affected token family
-5. revoke requests mark the current token family revoked and clear browser
+5. logout requests mark the current token family revoked and clear browser
    cookies
 
 Implemented access-token validation flow:
@@ -147,8 +155,8 @@ be reviewed as package boundaries.
 ### HTTP Layer
 
 Implemented responsibility: endpoint routing for `GET /healthz`,
-`GET /oauth/github/start`, `GET /oauth/github/callback`,
-`POST /oauth/token/refresh`, and `POST /oauth/token/revoke`, including status
+`GET /login/github`, `GET /login/github/callback`,
+`POST /session/refresh`, and `DELETE /session`, including status
 codes and safe error responses.
 
 ## Data Model
@@ -161,8 +169,8 @@ SQLite is the accepted persistence engine. The initial schema creates:
 - token sessions
 - access and refresh token metadata
 
-Any password, multi-provider, OIDC provider, revocation, or audit model beyond
-the MVP needs a spec and likely an ADR before implementation.
+Any password, multi-provider, OIDC provider, operator revocation, or audit
+model beyond the MVP needs a spec and likely an ADR before implementation.
 
 ## Operational Concerns
 

@@ -31,11 +31,11 @@ Use these runtime defaults and contracts for the MVP:
   runtime key material from `GO_AUTH_ENCRYPTION_KEY`.
 - Credential cookies:
   - `go_auth_access`, path `/`, `HttpOnly`, `SameSite=Lax`
-  - `go_auth_refresh`, path `/oauth/token`, `HttpOnly`, `SameSite=Lax`
+  - `go_auth_refresh`, path `/session`, `HttpOnly`, `SameSite=Lax`
   - `go_auth_csrf`, path `/`, readable by browser code, `SameSite=Lax`
 - Cookie `Secure` defaults to enabled and can be disabled only through explicit
   local configuration.
-- Refresh and revoke CSRF: require the `go_auth_csrf` cookie value to be echoed
+- Refresh and logout CSRF: require the `go_auth_csrf` cookie value to be echoed
   in `X-CSRF-Token`, and verify it against the token-session hash.
 - Access-token validation: issue opaque database-backed access tokens and use
   an in-process validation boundary for the MVP. HTTP introspection is
@@ -52,7 +52,7 @@ verifier material while staying inside the Go standard library.
 The cookie contract follows `docs/spec/04-session-and-token-delivery.md`.
 Credential cookies are HTTP-only. The CSRF cookie is deliberately readable so
 browser code can echo it in a header without exposing the bearer credentials.
-Its path is `/` so application code outside `/oauth/token` can read it; the
+Its path is `/` so application code outside `/session` can read it; the
 refresh bearer cookie remains path-scoped to the token endpoints.
 
 Deferring HTTP introspection keeps the first implementation focused on the
@@ -61,10 +61,10 @@ chosen in `docs/spec/07-access-token-format.md`.
 
 ## Consequences
 
-- Service startup needs explicit auth configuration before OAuth routes can be
-  used.
+- Service startup needs explicit auth configuration before login/session routes
+  can be used.
 - Tests need synthetic encryption key material.
-- Refresh and revoke implementation must add the CSRF header check before
+- Refresh and logout implementation must add the CSRF header check before
   rotating or revoking sessions.
 - First-party services outside the `go-auth` process need a future HTTP
   introspection or package distribution contract.

@@ -17,10 +17,10 @@ func New(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
 	if cfg.Auth != nil {
-		mux.HandleFunc("GET /oauth/github/start", cfg.Auth.HandleGitHubStart)
-		mux.HandleFunc("GET /oauth/github/callback", cfg.Auth.HandleGitHubCallback)
-		mux.HandleFunc("POST /oauth/token/refresh", cfg.Auth.HandleTokenRefresh)
-		mux.HandleFunc("POST /oauth/token/revoke", cfg.Auth.HandleTokenRevoke)
+		mux.HandleFunc("GET /login/github", cfg.Auth.HandleGitHubLogin)
+		mux.HandleFunc("GET /login/github/callback", cfg.Auth.HandleGitHubCallback)
+		mux.HandleFunc("POST /session/refresh", cfg.Auth.HandleSessionRefresh)
+		mux.HandleFunc("DELETE /session", cfg.Auth.HandleSessionLogout)
 	}
 	return mux
 }

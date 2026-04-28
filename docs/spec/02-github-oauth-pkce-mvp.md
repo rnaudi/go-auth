@@ -11,7 +11,8 @@ discussion = ""
 
 ## Summary
 
-`go-auth` should begin as a small OAuth client and local session issuer.
+`go-auth` should begin with one vertical slice of its long-term product
+direction: browser identity intake through GitHub and local session issuance.
 
 The MVP lets a browser user sign in with GitHub using OAuth 2.0 Authorization
 Code flow with PKCE. After GitHub proves the user's identity, `go-auth`
@@ -19,10 +20,10 @@ creates or updates local user records, creates a local token session, and
 issues first-party access and refresh tokens for services that trust
 `go-auth`.
 
-This is not an OAuth provider, not an OpenID Connect provider, and not a
-password-auth system. GitHub is the external identity provider. `go-auth` owns
-only local identity records, account linkage, session state, and first-party
-token issuance.
+This is not an OAuth authorization server, not an OpenID Connect provider, and
+not a password-auth system. GitHub is the upstream OAuth provider. `go-auth`
+owns only local identity records, account linkage, session state, and
+first-party token issuance.
 
 ## Status
 
@@ -38,6 +39,20 @@ exists.
 - Labels: auth, oauth, pkce, github, mvp
 
 ## Determinations
+
+### Keep the Upstream-Provider Boundary
+
+This MVP is the first upstream OAuth login provider described in
+`docs/spec/03-product-direction.md`.
+
+The public HTTP surface should use login and session language because the
+service receives upstream GitHub login and creates local sessions. It must not
+expose `/oauth2/auth`, `/oauth2/token`, `/oauth2/revoke`,
+`/oauth2/introspect`, OIDC discovery, JWKS, or similar authorization-server
+endpoints as part of this work.
+
+This keeps the first slice useful without pretending `go-auth` is an OAuth or
+OIDC provider.
 
 ### Build the GitHub OAuth Client First
 
@@ -121,9 +136,10 @@ The implementation should follow the standard-library quality bar:
 ## Context
 
 The project needs a useful authentication milestone before it grows token
-formats, password auth, admin operations, or provider abstractions. GitHub
-OAuth is a narrow first slice because it delegates primary identity proofing to
-a real provider while forcing `go-auth` to define its local security boundary.
+formats, password auth, admin operations, provider abstractions, or API-client
+flows. GitHub OAuth is a narrow first slice because it delegates primary
+identity proofing to a real provider while forcing `go-auth` to define its
+local security boundary.
 
 The hard parts for the MVP are local:
 
@@ -164,7 +180,7 @@ Current condition:
 - the callback creates local user/account rows, token-session rows, and
   credential cookies
 - SQLite is the accepted database engine
-- refresh-token rotation, replay revocation, and current-session revoke are
+- refresh-token rotation, replay revocation, and current-session logout are
   implemented
 - opaque access-token validation is implemented through the auth service
   boundary
@@ -179,7 +195,7 @@ Current condition:
 - Issue first-party access and refresh tokens after successful login.
 - Store refresh tokens hashed.
 - Support refresh-token rotation.
-- Provide a logout or revoke path for the current token session.
+- Provide a logout path for the current token session.
 - Keep provider credentials and issued token values out of logs and errors.
 - Keep implementation standard-library-first and tests standard-library-only by
   default.
@@ -188,9 +204,11 @@ Current condition:
 
 - Password login.
 - User registration independent of GitHub.
-- Multiple OAuth providers.
+- Multiple upstream OAuth providers.
 - OAuth authorization server behavior.
 - OpenID Connect provider behavior.
+- OAuth-standard authorization, token, revocation, introspection, discovery, or
+  JWKS endpoints.
 - OIDC ID tokens.
 - JWT/JWKS/discovery endpoints, unless a future token-format decision requires
   one explicitly.
@@ -229,10 +247,14 @@ This section names the expected endpoints and behavior. Exact request and
 response encoding can change during implementation design, but the behavior
 must remain covered.
 
+These endpoints are browser login and local session endpoints. GitHub OAuth
+provider URLs are outbound calls made by the GitHub client; they are not
+`go-auth` public endpoints.
+
 ### Start GitHub Login
 
 ```text
-GET /oauth/github/start?redirect_uri=<relative-or-allowed-url>
+GET /login/github?redirect_uri=<relative-or-allowed-url>
 ```
 
 Behavior:
@@ -258,7 +280,7 @@ The MVP should request the narrowest GitHub scopes needed to identify the user.
 ### GitHub Callback
 
 ```text
-GET /oauth/github/callback?code=<code>&state=<state>
+GET /login/github/callback?code=<code>&state=<state>
 ```
 
 Behavior:
@@ -283,7 +305,7 @@ token, or refresh token.
 ### Refresh
 
 ```text
-POST /oauth/token/refresh
+POST /session/refresh
 ```
 
 Behavior:
@@ -298,10 +320,10 @@ Behavior:
 
 Refresh must not extend disabled users or revoked sessions.
 
-### Logout / Revoke Current Session
+### Delete Current Session
 
 ```text
-POST /oauth/token/revoke
+DELETE /session
 ```
 
 Behavior:
@@ -326,7 +348,7 @@ Behavior:
 
 ### Login Flow
 
-1. Browser requests `/oauth/github/start`.
+1. Browser requests `/login/github`.
 2. `go-auth` validates the post-login redirect target.
 3. `go-auth` creates an OAuth flow with short expiry.
 4. `go-auth` redirects the browser to GitHub with `state` and PKCE challenge.
@@ -351,9 +373,9 @@ Behavior:
 6. `go-auth` records last-use and rotation metadata.
 7. Client receives replacement credentials through secure HTTP-only cookies.
 
-### Revoke Flow
+### Logout Flow
 
-1. Client requests revoke for the current session.
+1. Client requests deletion of the current session.
 2. `go-auth` authenticates the token session.
 3. `go-auth` marks the session or refresh-token family revoked.
 4. Future refresh attempts for that session fail.
@@ -492,7 +514,7 @@ Behavioral coverage must include:
 - local user and account linkage
 - token-session creation
 - refresh-token rotation and replay handling
-- revoke/logout behavior
+- logout behavior
 - cookie delivery behavior
 - safe errors that do not include token, OAuth, PKCE, or provider values
 
@@ -513,10 +535,11 @@ Detailed validation mechanics belong in implementation design.
   delivery mode.
 - Refresh rotates the refresh token and issues a new access token.
 - Reuse of a rotated refresh token is rejected and handled as suspicious.
-- Logout or revoke prevents future refresh for that token session.
+- Logout prevents future refresh for that token session.
 - Provider secrets and bearer token values are absent from logs, errors, tests,
   fixtures, and docs.
-- The implementation does not add OIDC provider endpoints or behavior.
+- The implementation does not add OAuth authorization-server or OIDC provider
+  endpoints or behavior.
 
 ## Options Considered
 

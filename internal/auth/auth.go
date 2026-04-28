@@ -143,8 +143,8 @@ func New(cfg Config) (*Service, error) {
 	}, nil
 }
 
-// HandleGitHubStart starts a GitHub OAuth authorization flow.
-func (s *Service) HandleGitHubStart(w http.ResponseWriter, r *http.Request) {
+// HandleGitHubLogin starts a GitHub browser login flow.
+func (s *Service) HandleGitHubLogin(w http.ResponseWriter, r *http.Request) {
 	target, err := validateRedirectTarget(r.URL.Query().Get("redirect_uri"))
 	if err != nil {
 		writeSafeError(w, http.StatusBadRequest)
@@ -260,8 +260,8 @@ func (s *Service) HandleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	redirect(w, flow.RedirectTarget)
 }
 
-// HandleTokenRefresh rotates the current browser refresh token.
-func (s *Service) HandleTokenRefresh(w http.ResponseWriter, r *http.Request) {
+// HandleSessionRefresh rotates the current browser refresh token.
+func (s *Service) HandleSessionRefresh(w http.ResponseWriter, r *http.Request) {
 	refreshToken, ok := cookieValue(r, session.RefreshCookieName)
 	if !ok || !session.HasRefreshTokenPrefix(refreshToken) {
 		writeSafeError(w, http.StatusUnauthorized)
@@ -308,8 +308,8 @@ func (s *Service) HandleTokenRefresh(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// HandleTokenRevoke revokes the current browser token session.
-func (s *Service) HandleTokenRevoke(w http.ResponseWriter, r *http.Request) {
+// HandleSessionLogout clears the current browser session.
+func (s *Service) HandleSessionLogout(w http.ResponseWriter, r *http.Request) {
 	refreshToken, ok := cookieValue(r, session.RefreshCookieName)
 	if ok {
 		csrfToken, valid := validCSRFProof(r)
@@ -343,7 +343,7 @@ func (s *Service) ValidateAccessToken(ctx context.Context, token string) (sessio
 }
 
 func (s *Service) callbackURL() string {
-	return s.publicOrigin + "/oauth/github/callback"
+	return s.publicOrigin + "/login/github/callback"
 }
 
 func (s *Service) seal(plaintext []byte) ([]byte, error) {
@@ -384,7 +384,7 @@ func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshTok
 	http.SetCookie(w, &http.Cookie{
 		Name:     session.RefreshCookieName,
 		Value:    refreshToken,
-		Path:     "/oauth/token",
+		Path:     "/session",
 		HttpOnly: true,
 		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
@@ -406,7 +406,7 @@ func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshTok
 func (s *Service) clearLoginCookies(w http.ResponseWriter) {
 	for _, cookie := range []http.Cookie{
 		{Name: session.AccessCookieName, Path: "/", HttpOnly: true},
-		{Name: session.RefreshCookieName, Path: "/oauth/token", HttpOnly: true},
+		{Name: session.RefreshCookieName, Path: "/session", HttpOnly: true},
 		{Name: session.CSRFCookieName, Path: "/"},
 	} {
 		cookie.Value = ""

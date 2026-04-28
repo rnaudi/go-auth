@@ -24,7 +24,7 @@ func TestAuthCodeURLBuildsPKCEAuthorizationURL(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	got, err := url.Parse(client.AuthCodeURL("https://auth.example.test/oauth/github/callback", "state", "challenge"))
+	got, err := url.Parse(client.AuthCodeURL("https://auth.example.test/login/github/callback", "state", "challenge"))
 	if err != nil {
 		t.Fatalf("Parse(AuthCodeURL()) error = %v", err)
 	}
@@ -34,7 +34,7 @@ func TestAuthCodeURLBuildsPKCEAuthorizationURL(t *testing.T) {
 
 	want := url.Values{}
 	want.Set("client_id", "client-id")
-	want.Set("redirect_uri", "https://auth.example.test/oauth/github/callback")
+	want.Set("redirect_uri", "https://auth.example.test/login/github/callback")
 	want.Set("scope", Scope)
 	want.Set("state", "state")
 	want.Set("code_challenge", "challenge")
@@ -76,7 +76,7 @@ func TestExchangeCodePostsPKCEVerifier(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	got, err := client.ExchangeCode(t.Context(), "https://auth.example.test/oauth/github/callback", "code", "verifier")
+	got, err := client.ExchangeCode(t.Context(), "https://auth.example.test/login/github/callback", "code", "verifier")
 	if err != nil {
 		t.Fatalf("ExchangeCode() error = %v", err)
 	}
@@ -96,7 +96,7 @@ func TestExchangeCodePostsPKCEVerifier(t *testing.T) {
 	want.Set("client_id", "client-id")
 	want.Set("client_secret", "client-secret")
 	want.Set("code", "code")
-	want.Set("redirect_uri", "https://auth.example.test/oauth/github/callback")
+	want.Set("redirect_uri", "https://auth.example.test/login/github/callback")
 	want.Set("code_verifier", "verifier")
 	want.Set("grant_type", "authorization_code")
 	if got := request.form; !formEqual(got, want) {
@@ -130,7 +130,7 @@ func TestExchangeCodeRejectsNonBearerToken(t *testing.T) {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	_, err = client.ExchangeCode(t.Context(), "https://auth.example.test/oauth/github/callback", "code", "verifier")
+	_, err = client.ExchangeCode(t.Context(), "https://auth.example.test/login/github/callback", "code", "verifier")
 	if err == nil {
 		t.Fatal("ExchangeCode() error = nil, want non-nil")
 	}

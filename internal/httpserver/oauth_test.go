@@ -65,7 +65,7 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 		return http.ErrUseLastResponse
 	}
 
-	start := server.URL + "/oauth/github/start?redirect_uri=" + url.QueryEscape("/done?from=github")
+	start := server.URL + "/login/github?redirect_uri=" + url.QueryEscape("/done?from=github")
 	startRes, err := client.Get(start)
 	if err != nil {
 		t.Fatalf("GET start error = %v", err)
@@ -87,7 +87,7 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	if got, want := query.Get("client_id"), "test-client-id"; got != want {
 		t.Fatalf("client_id = %q, want %q", got, want)
 	}
-	if got, want := query.Get("redirect_uri"), "https://auth.example.test/oauth/github/callback"; got != want {
+	if got, want := query.Get("redirect_uri"), "https://auth.example.test/login/github/callback"; got != want {
 		t.Fatalf("redirect_uri = %q, want %q", got, want)
 	}
 	if got, want := query.Get("code_challenge_method"), "S256"; got != want {
@@ -104,7 +104,7 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	provider.challenge = query.Get("code_challenge")
 	provider.redirectURI = query.Get("redirect_uri")
 
-	callback := server.URL + "/oauth/github/callback?code=test-code&state=" + url.QueryEscape(state)
+	callback := server.URL + "/login/github/callback?code=test-code&state=" + url.QueryEscape(state)
 	callbackRes, err := client.Get(callback)
 	if err != nil {
 		t.Fatalf("GET callback error = %v", err)
@@ -123,7 +123,7 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	refresh := requiredCookie(t, cookies, session.RefreshCookieName)
 	csrf := requiredCookie(t, cookies, session.CSRFCookieName)
 	assertCredentialCookie(t, access, "/", "gat_")
-	assertCredentialCookie(t, refresh, "/oauth/token", "grt_")
+	assertCredentialCookie(t, refresh, "/session", "grt_")
 	assertCSRFCookie(t, csrf)
 
 	body, err := io.ReadAll(callbackRes.Body)
@@ -161,7 +161,7 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
-	refreshRes := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, login.csrf.Value)
+	refreshRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", login.refresh, login.csrf, login.csrf.Value)
 	defer refreshRes.Body.Close()
 	if got, want := refreshRes.StatusCode, http.StatusNoContent; got != want {
 		t.Fatalf("refresh status = %d, want %d", got, want)
@@ -171,7 +171,7 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 	nextRefresh := requiredCookie(t, refreshRes.Cookies(), session.RefreshCookieName)
 	nextCSRF := requiredCookie(t, refreshRes.Cookies(), session.CSRFCookieName)
 	assertCredentialCookie(t, nextAccess, "/", "gat_")
-	assertCredentialCookie(t, nextRefresh, "/oauth/token", "grt_")
+	assertCredentialCookie(t, nextRefresh, "/session", "grt_")
 	assertCSRFCookie(t, nextCSRF)
 	if nextAccess.Value == login.access.Value {
 		t.Fatal("refresh returned the previous access token")
@@ -186,14 +186,14 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 	assertDoesNotContainTokenPrefix(t, string(body))
 	assertSessionState(t, env.dbPath, 2, "", 2, 2)
 
-	replayRes := env.postToken(t, "/oauth/token/refresh", login.refresh, nextCSRF, nextCSRF.Value)
+	replayRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", login.refresh, nextCSRF, nextCSRF.Value)
 	defer replayRes.Body.Close()
 	if got, want := replayRes.StatusCode, http.StatusUnauthorized; got != want {
 		t.Fatalf("replay status = %d, want %d", got, want)
 	}
 	assertSessionState(t, env.dbPath, 2, session.RevocationReasonRefreshReplay, 2, 2)
 
-	afterReplayRes := env.postToken(t, "/oauth/token/refresh", nextRefresh, nextCSRF, nextCSRF.Value)
+	afterReplayRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", nextRefresh, nextCSRF, nextCSRF.Value)
 	defer afterReplayRes.Body.Close()
 	if got, want := afterReplayRes.StatusCode, http.StatusUnauthorized; got != want {
 		t.Fatalf("refresh after replay status = %d, want %d", got, want)
@@ -206,7 +206,7 @@ func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
-	res := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, "wrong-csrf")
+	res := env.sessionRequest(t, http.MethodPost, "/session/refresh", login.refresh, login.csrf, "wrong-csrf")
 	defer res.Body.Close()
 	if got, want := res.StatusCode, http.StatusForbidden; got != want {
 		t.Fatalf("refresh status = %d, want %d", got, want)
@@ -214,26 +214,26 @@ func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
 	assertSessionState(t, env.dbPath, 1, "", 1, 1)
 }
 
-func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
+func TestSessionLogoutClearsCookiesAndStopsRefresh(t *testing.T) {
 	t.Parallel()
 
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
-	revokeRes := env.postToken(t, "/oauth/token/revoke", login.refresh, login.csrf, login.csrf.Value)
-	defer revokeRes.Body.Close()
-	if got, want := revokeRes.StatusCode, http.StatusNoContent; got != want {
-		t.Fatalf("revoke status = %d, want %d", got, want)
+	logoutRes := env.sessionRequest(t, http.MethodDelete, "/session", login.refresh, login.csrf, login.csrf.Value)
+	defer logoutRes.Body.Close()
+	if got, want := logoutRes.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("logout status = %d, want %d", got, want)
 	}
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.AccessCookieName), "/")
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.RefreshCookieName), "/oauth/token")
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.CSRFCookieName), "/")
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.AccessCookieName), "/")
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.RefreshCookieName), "/session")
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.CSRFCookieName), "/")
 	assertSessionState(t, env.dbPath, 1, session.RevocationReasonExplicit, 1, 1)
 
-	refreshRes := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, login.csrf.Value)
+	refreshRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", login.refresh, login.csrf, login.csrf.Value)
 	defer refreshRes.Body.Close()
 	if got, want := refreshRes.StatusCode, http.StatusUnauthorized; got != want {
-		t.Fatalf("refresh after revoke status = %d, want %d", got, want)
+		t.Fatalf("refresh after logout status = %d, want %d", got, want)
 	}
 }
 
@@ -254,18 +254,18 @@ func TestOAuthAccessTokenValidationUsesIssuedCookie(t *testing.T) {
 		t.Fatalf("ValidateAccessToken() = %+v, want active metadata", validated)
 	}
 
-	revokeRes := env.postToken(t, "/oauth/token/revoke", login.refresh, login.csrf, login.csrf.Value)
-	defer revokeRes.Body.Close()
-	if got, want := revokeRes.StatusCode, http.StatusNoContent; got != want {
-		t.Fatalf("revoke status = %d, want %d", got, want)
+	logoutRes := env.sessionRequest(t, http.MethodDelete, "/session", login.refresh, login.csrf, login.csrf.Value)
+	defer logoutRes.Body.Close()
+	if got, want := logoutRes.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("logout status = %d, want %d", got, want)
 	}
 
 	validated, err = env.service.ValidateAccessToken(t.Context(), login.access.Value)
 	if err != nil {
-		t.Fatalf("ValidateAccessToken() after revoke error = %v", err)
+		t.Fatalf("ValidateAccessToken() after logout error = %v", err)
 	}
 	if validated.Active {
-		t.Fatal("ValidateAccessToken() after revoke Active = true, want false")
+		t.Fatal("ValidateAccessToken() after logout Active = true, want false")
 	}
 }
 
@@ -340,7 +340,7 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	t.Helper()
 
-	start := e.server.URL + "/oauth/github/start?redirect_uri=" + url.QueryEscape(redirectTarget)
+	start := e.server.URL + "/login/github?redirect_uri=" + url.QueryEscape(redirectTarget)
 	startRes, err := e.client.Get(start)
 	if err != nil {
 		t.Fatalf("GET start error = %v", err)
@@ -362,7 +362,7 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	e.provider.challenge = query.Get("code_challenge")
 	e.provider.redirectURI = query.Get("redirect_uri")
 
-	callback := e.server.URL + "/oauth/github/callback?code=test-code&state=" + url.QueryEscape(state)
+	callback := e.server.URL + "/login/github/callback?code=test-code&state=" + url.QueryEscape(state)
 	callbackRes, err := e.client.Get(callback)
 	if err != nil {
 		t.Fatalf("GET callback error = %v", err)
@@ -379,10 +379,10 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	}
 }
 
-func (e *oauthTestEnv) postToken(t *testing.T, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
+func (e *oauthTestEnv) sessionRequest(t *testing.T, method, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
 	t.Helper()
 
-	req, err := http.NewRequest(http.MethodPost, e.server.URL+path, nil)
+	req, err := http.NewRequest(method, e.server.URL+path, nil)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
@@ -398,7 +398,7 @@ func (e *oauthTestEnv) postToken(t *testing.T, path string, refresh, csrf *http.
 
 	res, err := e.client.Do(req)
 	if err != nil {
-		t.Fatalf("POST %s error = %v", path, err)
+		t.Fatalf("%s %s error = %v", method, path, err)
 	}
 	return res
 }

@@ -6,8 +6,8 @@ This repository contains `go-auth`, a Go HTTP service installed as the
 `go-auth` is a planned authentication foundation. The draft first milestone is
 a GitHub OAuth 2.0 Authorization Code + PKCE login flow that creates local user
 identity and first-party token sessions. The first milestone is intentionally
-narrow: no password storage, OAuth provider behavior, OpenID Connect provider
-behavior, or secret management.
+narrow: no password storage, OAuth authorization-server behavior, OpenID
+Connect provider behavior, or secret management.
 
 ## Purpose
 

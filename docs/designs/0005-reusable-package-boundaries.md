@@ -89,7 +89,7 @@ token-session primitives that are reused across packages.
 - Keep SQLite as the durable implementation, not as the owner of auth domain
   types.
 - Make package dependencies readable from imports alone.
-- Preserve the existing GitHub OAuth, refresh, revoke, and access-token
+- Preserve the existing GitHub OAuth, refresh, logout, and access-token
   validation behavior.
 
 ### Non-goals
@@ -107,7 +107,7 @@ Introduce reusable internal package boundaries:
 | Package | Responsibility |
 | --- | --- |
 | `internal/secret` | High-entropy URL-safe secret generation and fixed-size lookup hashing. |
-| `internal/session` | Browser token names, token-session DTOs, refresh/revoke sentinels, token issuance, and local session IDs. |
+| `internal/session` | Browser token names, token-session DTOs, refresh/logout sentinels, token issuance, and local session IDs. |
 | `internal/auth` | Browser auth API, OAuth flow state, PKCE mechanics, storage contract, and orchestration across provider calls and token-session state. |
 | `internal/auth/github` | GitHub OAuth authorization URL construction, code exchange, and user fetch. |
 | `internal/httpserver` | HTTP route registration and service-level handlers. |

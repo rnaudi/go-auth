@@ -88,7 +88,7 @@ curl -i http://localhost:8080/healthz
 Start browser login with:
 
 ```bash
-curl -i "http://localhost:8080/oauth/github/start?redirect_uri=/"
+curl -i "http://localhost:8080/login/github?redirect_uri=/"
 ```
 
 Use a real GitHub OAuth app for local manual login. Normal tests use a local

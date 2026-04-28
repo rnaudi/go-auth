@@ -38,8 +38,8 @@ The product behavior is described across these specs:
 - `docs/spec/07-access-token-format.md`
 
 The repository has an initial GitHub OAuth start and callback implementation.
-A Go module, `go-auth` command, `GET /healthz`, OAuth routes, SQLite
-persistence, refresh-token rotation, current-session revoke, and HTTP
+A Go module, `go-auth` command, `GET /healthz`, login/session routes, SQLite
+persistence, refresh-token rotation, browser logout, and HTTP
 integration tests now exist. Opaque access-token validation exists through the
 auth service boundary. Future auth implementation must follow the
 standard-library quality bar: direct Go, minimal dependencies, standard-library
@@ -97,7 +97,8 @@ Key invariants:
 - Keep normal local and CI tests deterministic, secret-free, and network-free.
 - Preserve standard-library-only test style.
 - Identify decisions that must be approved before code lands.
-- Keep future API-client and OIDC-provider behavior out of the MVP.
+- Keep future API-client, OAuth authorization-server, and OIDC-provider
+  behavior out of the MVP.
 
 ### Non-goals
 
@@ -106,7 +107,8 @@ Key invariants:
 - Add JSON token delivery for browser login.
 - Add live GitHub tests to the normal test command.
 - Add external assertion, mocking, snapshot, or test framework dependencies.
-- Add OAuth provider, OpenID Connect provider, JWKS, or ID token behavior.
+- Add OAuth authorization-server, OpenID Connect provider, JWKS, or ID token
+  behavior.
 
 ## Decision
 
@@ -259,8 +261,8 @@ This design should carry the implementation-specific detail:
   token exchange, GitHub identity fetch, user/account upsert, and credential
   cookie issuance.
 - **Phase 3: Build token-session lifecycle** - implement refresh-token hashing,
-  rotation, replay handling, revoke/logout, cookie replacement, cookie clearing,
-  and secret-safe failures.
+  rotation, replay handling, logout, cookie replacement, cookie clearing, and
+  secret-safe failures.
 - **Phase 4: Build access-token validation boundary** - implement opaque access
   token storage and validation through the approved first-party boundary.
 - **Phase 5: Add operator-facing polish** - add cleanup behavior, redaction
@@ -276,7 +278,7 @@ These decisions are resolved in `docs/designs/0003-oauth-runtime-decisions.md`:
 - PKCE verifier protection between login start and callback
 - default and maximum access-token TTL
 - refresh-token family TTL
-- CSRF construction for refresh and revoke
+- CSRF construction for refresh and logout
 - credential cookie names, paths, and local-development `Secure` behavior
 - first-party access-token validation boundary
 
@@ -288,7 +290,7 @@ prove the same single-use and rotation semantics that production will rely on.
 
 The first full-flow test should prove the browser login path:
 
-1. call `GET /oauth/github/start`
+1. call `GET /login/github`
 2. assert the redirect points at the fake GitHub authorization endpoint
 3. assert the redirect contains `state`, S256 `code_challenge`, and safe
    redirect parameters
@@ -301,14 +303,14 @@ The first full-flow test should prove the browser login path:
 9. assert token values are absent from response body, redirect URLs, logs, and
    errors
 
-The refresh/revoke flow should be tested through HTTP:
+The refresh/logout flow should be tested through HTTP:
 
 1. start from a logged-in test session
-2. call `POST /oauth/token/refresh` with refresh cookie and CSRF proof
+2. call `POST /session/refresh` with refresh cookie and CSRF proof
 3. assert refresh token and access token cookies are replaced
 4. replay the previous refresh token
 5. assert replay is rejected and the affected token family is revoked
-6. call `POST /oauth/token/revoke`
+6. call `DELETE /session`
 7. assert cookies are cleared and future refresh fails safely
 
 Persistence tests should use the selected engine or an isolated test database

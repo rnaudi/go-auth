@@ -1,14 +1,15 @@
 # go-auth
 
-`go-auth` is an early Go authentication product.
+`go-auth` is an early Go authentication product for signing users in through
+upstream OAuth providers. GitHub is the first provider.
 
 The implemented surface is intentionally small:
 
 - `GET /healthz`
-- `GET /oauth/github/start`
-- `GET /oauth/github/callback`
-- `POST /oauth/token/refresh`
-- `POST /oauth/token/revoke`
+- `GET /login/github`
+- `GET /login/github/callback`
+- `POST /session/refresh`
+- `DELETE /session`
 - a thin `go-auth` command
 - standard-library HTTP integration tests with a fake GitHub provider
 - SQLite schema migrations through `database/sql` and `go-sqlite3`
@@ -22,7 +23,7 @@ The draft first auth milestone focuses on:
 - opaque access-token validation through the auth service boundary
 - keeping the service standard-library shaped and dependency-light
 
-`go-auth` does not manage passwords, implement OAuth provider behavior,
+`go-auth` does not manage passwords, act as an OAuth authorization server,
 implement OpenID Connect provider behavior, fetch secrets, or write local shell
 profiles in its initial scope.
 
@@ -32,8 +33,8 @@ profiles in its initial scope.
 - Prefer small executable slices over broad framework scaffolding.
 - Treat provider secrets, OAuth codes, PKCE verifiers, access tokens, refresh
   tokens, and token payloads as sensitive operational data.
-- Keep auth behavior explicit and tested before adding provider abstraction or
-  password auth.
+- Keep auth behavior explicit and tested before adding provider abstraction,
+  another OAuth provider, or password auth.
 - Use boring Go and the standard library unless a dependency clearly earns its
   maintenance cost.
 
@@ -43,10 +44,10 @@ Implemented endpoints:
 
 ```text
 GET  /healthz
-GET  /oauth/github/start
-GET  /oauth/github/callback
-POST /oauth/token/refresh
-POST /oauth/token/revoke
+GET  /login/github
+GET  /login/github/callback
+POST /session/refresh
+DELETE /session
 ```
 
 ## Development
