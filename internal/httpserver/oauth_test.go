@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +15,8 @@ import (
 	"time"
 
 	"github.com/rnaudi/go-auth/internal/auth"
+	"github.com/rnaudi/go-auth/internal/oauth/pkce"
+	"github.com/rnaudi/go-auth/internal/session"
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
 
@@ -118,9 +119,9 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	}
 
 	cookies := callbackRes.Cookies()
-	access := requiredCookie(t, cookies, auth.AccessCookieName)
-	refresh := requiredCookie(t, cookies, auth.RefreshCookieName)
-	csrf := requiredCookie(t, cookies, auth.CSRFCookieName)
+	access := requiredCookie(t, cookies, session.AccessCookieName)
+	refresh := requiredCookie(t, cookies, session.RefreshCookieName)
+	csrf := requiredCookie(t, cookies, session.CSRFCookieName)
 	assertCredentialCookie(t, access, "/", "gat_")
 	assertCredentialCookie(t, refresh, "/oauth/token", "grt_")
 	assertCSRFCookie(t, csrf)
@@ -166,9 +167,9 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 		t.Fatalf("refresh status = %d, want %d", got, want)
 	}
 
-	nextAccess := requiredCookie(t, refreshRes.Cookies(), auth.AccessCookieName)
-	nextRefresh := requiredCookie(t, refreshRes.Cookies(), auth.RefreshCookieName)
-	nextCSRF := requiredCookie(t, refreshRes.Cookies(), auth.CSRFCookieName)
+	nextAccess := requiredCookie(t, refreshRes.Cookies(), session.AccessCookieName)
+	nextRefresh := requiredCookie(t, refreshRes.Cookies(), session.RefreshCookieName)
+	nextCSRF := requiredCookie(t, refreshRes.Cookies(), session.CSRFCookieName)
 	assertCredentialCookie(t, nextAccess, "/", "gat_")
 	assertCredentialCookie(t, nextRefresh, "/oauth/token", "grt_")
 	assertCSRFCookie(t, nextCSRF)
@@ -190,7 +191,7 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 	if got, want := replayRes.StatusCode, http.StatusUnauthorized; got != want {
 		t.Fatalf("replay status = %d, want %d", got, want)
 	}
-	assertSessionState(t, env.dbPath, 2, auth.RevocationReasonRefreshReplay, 2, 2)
+	assertSessionState(t, env.dbPath, 2, session.RevocationReasonRefreshReplay, 2, 2)
 
 	afterReplayRes := env.postToken(t, "/oauth/token/refresh", nextRefresh, nextCSRF, nextCSRF.Value)
 	defer afterReplayRes.Body.Close()
@@ -224,10 +225,10 @@ func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
 	if got, want := revokeRes.StatusCode, http.StatusNoContent; got != want {
 		t.Fatalf("revoke status = %d, want %d", got, want)
 	}
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.AccessCookieName), "/")
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.RefreshCookieName), "/oauth/token")
-	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.CSRFCookieName), "/")
-	assertSessionState(t, env.dbPath, 1, auth.RevocationReasonExplicit, 1, 1)
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.AccessCookieName), "/")
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.RefreshCookieName), "/oauth/token")
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), session.CSRFCookieName), "/")
+	assertSessionState(t, env.dbPath, 1, session.RevocationReasonExplicit, 1, 1)
 
 	refreshRes := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, login.csrf.Value)
 	defer refreshRes.Body.Close()
@@ -372,9 +373,9 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	}
 
 	return loginCookies{
-		access:  requiredCookie(t, callbackRes.Cookies(), auth.AccessCookieName),
-		refresh: requiredCookie(t, callbackRes.Cookies(), auth.RefreshCookieName),
-		csrf:    requiredCookie(t, callbackRes.Cookies(), auth.CSRFCookieName),
+		access:  requiredCookie(t, callbackRes.Cookies(), session.AccessCookieName),
+		refresh: requiredCookie(t, callbackRes.Cookies(), session.RefreshCookieName),
+		csrf:    requiredCookie(t, callbackRes.Cookies(), session.CSRFCookieName),
 	}
 }
 
@@ -392,7 +393,7 @@ func (e *oauthTestEnv) postToken(t *testing.T, path string, refresh, csrf *http.
 		req.AddCookie(csrf)
 	}
 	if csrfHeader != "" {
-		req.Header.Set(auth.CSRFHeaderName, csrfHeader)
+		req.Header.Set(session.CSRFHeaderName, csrfHeader)
 	}
 
 	res, err := e.client.Do(req)
@@ -655,6 +656,5 @@ func countRows(t *testing.T, db *sql.DB, table string) int {
 }
 
 func codeChallengeForTest(verifier string) string {
-	sum := sha256.Sum256([]byte(verifier))
-	return base64.RawURLEncoding.EncodeToString(sum[:])
+	return pkce.Challenge(verifier)
 }

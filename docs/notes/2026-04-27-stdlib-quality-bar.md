@@ -50,6 +50,18 @@ APIs should look like Go:
 Protocol code should make the OAuth step being performed obvious from local
 context.
 
+A package is the modularity boundary. A large file can be acceptable when one
+package owns one coherent API; a small file is not automatically better if it
+only hides coupling. Split code when the new package is reusable on its own,
+has a clear contract, and lowers dependency pressure on the orchestration
+layer.
+
+For new feature work, inspect the relevant Go standard library source when an
+analog exists. For example, compare HTTP work with `net/http`, storage work
+with `database/sql`, tests with `testing` and `httptest`, lifecycle work with
+`context` and `os/signal`, and token primitives with `crypto/*` and
+`encoding/base64`.
+
 ## Testing Bar
 
 Tests should use the standard library:

@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/rnaudi/go-auth/internal/oauth"
+	"github.com/rnaudi/go-auth/internal/session"
 )
 
 func TestValidateRedirectTargetRejectsOpenRedirects(t *testing.T) {
@@ -83,26 +86,26 @@ func testConfig(overrides Config) Config {
 
 type testStore struct{}
 
-func (testStore) CreateOAuthFlow(context.Context, OAuthFlow) error {
+func (testStore) CreateOAuthFlow(context.Context, oauth.Flow) error {
 	return errors.New("not implemented")
 }
 
-func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (OAuthFlow, error) {
-	return OAuthFlow{}, errors.New("not implemented")
+func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (oauth.Flow, error) {
+	return oauth.Flow{}, errors.New("not implemented")
 }
 
-func (testStore) CreateLoginSession(context.Context, LoginSession) (LoginSessionResult, error) {
-	return LoginSessionResult{}, errors.New("not implemented")
+func (testStore) CreateLoginSession(context.Context, session.Login) (session.LoginResult, error) {
+	return session.LoginResult{}, errors.New("not implemented")
 }
 
-func (testStore) RotateRefreshToken(context.Context, RefreshRotation) (RefreshRotationResult, error) {
-	return RefreshRotationResult{}, errors.New("not implemented")
+func (testStore) RotateRefreshToken(context.Context, session.RefreshRotation) (session.RefreshRotationResult, error) {
+	return session.RefreshRotationResult{}, errors.New("not implemented")
 }
 
-func (testStore) RevokeRefreshToken(context.Context, RefreshRevocation) error {
+func (testStore) RevokeRefreshToken(context.Context, session.RefreshRevocation) error {
 	return errors.New("not implemented")
 }
 
-func (testStore) ValidateAccessToken(context.Context, []byte, time.Time) (AccessTokenValidation, error) {
-	return AccessTokenValidation{}, errors.New("not implemented")
+func (testStore) ValidateAccessToken(context.Context, []byte, time.Time) (session.AccessTokenValidation, error) {
+	return session.AccessTokenValidation{}, errors.New("not implemented")
 }

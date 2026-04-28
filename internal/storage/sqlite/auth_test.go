@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/auth"
+	"github.com/rnaudi/go-auth/internal/oauth"
+	"github.com/rnaudi/go-auth/internal/secret"
+	"github.com/rnaudi/go-auth/internal/session"
 )
 
 func TestConsumeOAuthFlowIsSingleUse(t *testing.T) {
@@ -29,8 +31,8 @@ func TestConsumeOAuthFlowIsSingleUse(t *testing.T) {
 	}
 
 	_, err = store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
-	if !errors.Is(err, auth.ErrOAuthFlowConsumed) {
-		t.Fatalf("second ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrOAuthFlowConsumed)
+	if !errors.Is(err, oauth.ErrFlowConsumed) {
+		t.Fatalf("second ConsumeOAuthFlow() error = %v, want %v", err, oauth.ErrFlowConsumed)
 	}
 }
 
@@ -47,8 +49,8 @@ func TestConsumeOAuthFlowRejectsExpiredFlow(t *testing.T) {
 	}
 
 	_, err := store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
-	if !errors.Is(err, auth.ErrOAuthFlowExpired) {
-		t.Fatalf("ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrOAuthFlowExpired)
+	if !errors.Is(err, oauth.ErrFlowExpired) {
+		t.Fatalf("ConsumeOAuthFlow() error = %v, want %v", err, oauth.ErrFlowExpired)
 	}
 }
 
@@ -68,7 +70,7 @@ func TestCreateLoginSessionUpsertsGitHubAccount(t *testing.T) {
 	}
 
 	second := testLoginSession("two", now.Add(time.Minute))
-	second.GitHubUser.ID = first.GitHubUser.ID
+	second.ProviderUser.ID = first.ProviderUser.ID
 	result, err = store.CreateLoginSession(t.Context(), second)
 	if err != nil {
 		t.Fatalf("second CreateLoginSession() error = %v", err)
@@ -98,11 +100,11 @@ func TestRotateRefreshTokenRotatesCurrentToken(t *testing.T) {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
-	rotation := auth.RefreshRotation{
+	rotation := session.RefreshRotation{
 		RefreshTokenHash:     login.RefreshTokenHash,
 		CSRFTokenHash:        login.CSRFTokenHash,
-		NextRefreshTokenHash: auth.HashSecret("refresh-two"),
-		AccessTokenHash:      auth.HashSecret("access-two"),
+		NextRefreshTokenHash: secret.Hash("refresh-two"),
+		AccessTokenHash:      secret.Hash("access-two"),
 		AccessTokenID:        "atk_two",
 		Now:                  now.Add(time.Minute),
 		AccessTokenUntil:     now.Add(16 * time.Minute),
@@ -165,11 +167,11 @@ func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
-	firstRotation := auth.RefreshRotation{
+	firstRotation := session.RefreshRotation{
 		RefreshTokenHash:     login.RefreshTokenHash,
 		CSRFTokenHash:        login.CSRFTokenHash,
-		NextRefreshTokenHash: auth.HashSecret("refresh-two"),
-		AccessTokenHash:      auth.HashSecret("access-two"),
+		NextRefreshTokenHash: secret.Hash("refresh-two"),
+		AccessTokenHash:      secret.Hash("access-two"),
 		AccessTokenID:        "atk_two",
 		Now:                  now.Add(time.Minute),
 		AccessTokenUntil:     now.Add(16 * time.Minute),
@@ -178,18 +180,18 @@ func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
 		t.Fatalf("first RotateRefreshToken() error = %v", err)
 	}
 
-	replay := auth.RefreshRotation{
+	replay := session.RefreshRotation{
 		RefreshTokenHash:     login.RefreshTokenHash,
 		CSRFTokenHash:        login.CSRFTokenHash,
-		NextRefreshTokenHash: auth.HashSecret("refresh-three"),
-		AccessTokenHash:      auth.HashSecret("access-three"),
+		NextRefreshTokenHash: secret.Hash("refresh-three"),
+		AccessTokenHash:      secret.Hash("access-three"),
 		AccessTokenID:        "atk_three",
 		Now:                  now.Add(2 * time.Minute),
 		AccessTokenUntil:     now.Add(17 * time.Minute),
 	}
 	_, err := store.RotateRefreshToken(t.Context(), replay)
-	if !errors.Is(err, auth.ErrRefreshTokenReplay) {
-		t.Fatalf("replay RotateRefreshToken() error = %v, want %v", err, auth.ErrRefreshTokenReplay)
+	if !errors.Is(err, session.ErrRefreshTokenReplay) {
+		t.Fatalf("replay RotateRefreshToken() error = %v, want %v", err, session.ErrRefreshTokenReplay)
 	}
 
 	var revokedAt, reason string
@@ -204,22 +206,22 @@ WHERE id = ?`,
 	if revokedAt == "" {
 		t.Fatal("revoked_at is empty")
 	}
-	if got, want := reason, auth.RevocationReasonRefreshReplay; got != want {
+	if got, want := reason, session.RevocationReasonRefreshReplay; got != want {
 		t.Fatalf("revocation_reason = %q, want %q", got, want)
 	}
 
-	current := auth.RefreshRotation{
+	current := session.RefreshRotation{
 		RefreshTokenHash:     firstRotation.NextRefreshTokenHash,
 		CSRFTokenHash:        login.CSRFTokenHash,
-		NextRefreshTokenHash: auth.HashSecret("refresh-four"),
-		AccessTokenHash:      auth.HashSecret("access-four"),
+		NextRefreshTokenHash: secret.Hash("refresh-four"),
+		AccessTokenHash:      secret.Hash("access-four"),
 		AccessTokenID:        "atk_four",
 		Now:                  now.Add(3 * time.Minute),
 		AccessTokenUntil:     now.Add(18 * time.Minute),
 	}
 	_, err = store.RotateRefreshToken(t.Context(), current)
-	if !errors.Is(err, auth.ErrRefreshTokenInvalid) {
-		t.Fatalf("current RotateRefreshToken() after replay error = %v, want %v", err, auth.ErrRefreshTokenInvalid)
+	if !errors.Is(err, session.ErrRefreshTokenInvalid) {
+		t.Fatalf("current RotateRefreshToken() after replay error = %v, want %v", err, session.ErrRefreshTokenInvalid)
 	}
 }
 
@@ -243,11 +245,11 @@ func TestRotateRefreshTokenConcurrentRequestsHaveOneWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := store.RotateRefreshToken(ctx, auth.RefreshRotation{
+			_, err := store.RotateRefreshToken(ctx, session.RefreshRotation{
 				RefreshTokenHash:     login.RefreshTokenHash,
 				CSRFTokenHash:        login.CSRFTokenHash,
-				NextRefreshTokenHash: auth.HashSecret("refresh-" + suffix),
-				AccessTokenHash:      auth.HashSecret("access-" + suffix),
+				NextRefreshTokenHash: secret.Hash("refresh-" + suffix),
+				AccessTokenHash:      secret.Hash("access-" + suffix),
 				AccessTokenID:        "atk_" + suffix,
 				Now:                  now.Add(time.Minute),
 				AccessTokenUntil:     now.Add(16 * time.Minute),
@@ -265,10 +267,10 @@ func TestRotateRefreshTokenConcurrentRequestsHaveOneWinner(t *testing.T) {
 		switch {
 		case err == nil:
 			successes++
-		case errors.Is(err, auth.ErrRefreshTokenReplay):
+		case errors.Is(err, session.ErrRefreshTokenReplay):
 			replays++
 		default:
-			t.Fatalf("RotateRefreshToken() error = %v, want nil or %v", err, auth.ErrRefreshTokenReplay)
+			t.Fatalf("RotateRefreshToken() error = %v, want nil or %v", err, session.ErrRefreshTokenReplay)
 		}
 	}
 	if got, want := successes, 1; got != want {
@@ -287,7 +289,7 @@ WHERE id = ?`,
 	).Scan(&reason); err != nil {
 		t.Fatalf("query revocation reason: %v", err)
 	}
-	if got, want := reason, auth.RevocationReasonRefreshReplay; got != want {
+	if got, want := reason, session.RevocationReasonRefreshReplay; got != want {
 		t.Fatalf("revocation_reason = %q, want %q", got, want)
 	}
 }
@@ -302,11 +304,11 @@ func TestRevokeRefreshTokenIsIdempotent(t *testing.T) {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
-	revocation := auth.RefreshRevocation{
+	revocation := session.RefreshRevocation{
 		RefreshTokenHash: login.RefreshTokenHash,
 		CSRFTokenHash:    login.CSRFTokenHash,
 		Now:              now.Add(time.Minute),
-		Reason:           auth.RevocationReasonExplicit,
+		Reason:           session.RevocationReasonExplicit,
 	}
 	if err := store.RevokeRefreshToken(t.Context(), revocation); err != nil {
 		t.Fatalf("first RevokeRefreshToken() error = %v", err)
@@ -344,7 +346,7 @@ func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateAccessToken() error = %v", err)
 	}
-	want := auth.AccessTokenValidation{
+	want := session.AccessTokenValidation{
 		Active:        true,
 		UserID:        login.UserID,
 		SessionID:     login.SessionID,
@@ -375,12 +377,12 @@ func TestValidateAccessTokenRejectsInactiveTokenStates(t *testing.T) {
 	cases := []struct {
 		name   string
 		suffix string
-		edit   func(*testing.T, *Store, auth.LoginSession, time.Time)
+		edit   func(*testing.T, *Store, session.Login, time.Time)
 	}{
 		{
 			name:   "unknown",
 			suffix: "unknown",
-			edit: func(t *testing.T, _ *Store, login auth.LoginSession, _ time.Time) {
+			edit: func(t *testing.T, _ *Store, login session.Login, _ time.Time) {
 				t.Helper()
 				login.AccessTokenHash[0] ^= 0xff
 			},
@@ -388,7 +390,7 @@ func TestValidateAccessTokenRejectsInactiveTokenStates(t *testing.T) {
 		{
 			name:   "expired access token",
 			suffix: "expired",
-			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
 				_, err := store.db.Exec(`
 UPDATE access_tokens
@@ -405,13 +407,13 @@ WHERE id = ?`,
 		{
 			name:   "revoked session",
 			suffix: "revoked",
-			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
-				err := store.RevokeRefreshToken(t.Context(), auth.RefreshRevocation{
+				err := store.RevokeRefreshToken(t.Context(), session.RefreshRevocation{
 					RefreshTokenHash: login.RefreshTokenHash,
 					CSRFTokenHash:    login.CSRFTokenHash,
 					Now:              now.Add(time.Minute),
-					Reason:           auth.RevocationReasonExplicit,
+					Reason:           session.RevocationReasonExplicit,
 				})
 				if err != nil {
 					t.Fatalf("RevokeRefreshToken() error = %v", err)
@@ -421,7 +423,7 @@ WHERE id = ?`,
 		{
 			name:   "revoked access token",
 			suffix: "revoked-access",
-			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
 				_, err := store.db.Exec(`
 UPDATE access_tokens
@@ -438,7 +440,7 @@ WHERE id = ?`,
 		{
 			name:   "disabled user",
 			suffix: "disabled",
-			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
 				_, err := store.db.Exec(`
 UPDATE users
@@ -478,11 +480,11 @@ WHERE id = ?`,
 	}
 }
 
-func testOAuthFlow(now time.Time) auth.OAuthFlow {
-	return auth.OAuthFlow{
+func testOAuthFlow(now time.Time) oauth.Flow {
+	return oauth.Flow{
 		ID:                 "flow_test",
-		Provider:           "github",
-		StateHash:          auth.HashSecret("state-test"),
+		Provider:           oauth.ProviderGitHub,
+		StateHash:          secret.Hash("state-test"),
 		CodeVerifierSecret: []byte("encrypted-verifier-test"),
 		RedirectTarget:     "/done",
 		CreatedAt:          now,
@@ -490,16 +492,16 @@ func testOAuthFlow(now time.Time) auth.OAuthFlow {
 	}
 }
 
-func testLoginSession(suffix string, now time.Time) auth.LoginSession {
-	return auth.LoginSession{
+func testLoginSession(suffix string, now time.Time) session.Login {
+	return session.Login{
 		UserID:           "usr_" + suffix,
 		AccountID:        "acct_" + suffix,
 		SessionID:        "ses_" + suffix,
 		AccessTokenID:    "atk_" + suffix,
-		GitHubUser:       auth.GitHubUser{ID: "12345", Login: "octo" + suffix, Name: "Octo " + suffix, Email: suffix + "@example.test"},
-		RefreshTokenHash: auth.HashSecret("refresh-" + suffix),
-		CSRFTokenHash:    auth.HashSecret("csrf-" + suffix),
-		AccessTokenHash:  auth.HashSecret("access-" + suffix),
+		ProviderUser:     session.ProviderUser{Provider: oauth.ProviderGitHub, ID: "12345", Login: "octo" + suffix, Name: "Octo " + suffix, Email: suffix + "@example.test"},
+		RefreshTokenHash: secret.Hash("refresh-" + suffix),
+		CSRFTokenHash:    secret.Hash("csrf-" + suffix),
+		AccessTokenHash:  secret.Hash("access-" + suffix),
 		CreatedAt:        now,
 		AccessTokenUntil: now.Add(15 * time.Minute),
 		RefreshUntil:     now.Add(30 * 24 * time.Hour),

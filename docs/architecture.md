@@ -38,8 +38,14 @@ boundaries:
 
 - command layer: process startup and dependency wiring
 - config layer: runtime environment loading and validation
-- OAuth layer: GitHub login start, callback validation, state, and PKCE
-- auth layer: local token-session and credential behavior
+- secret primitive layer: high-entropy URL-safe secret generation and lookup
+  hashing
+- OAuth layer: durable flow state, provider identifiers, state, and PKCE
+- provider layer: GitHub OAuth URL construction, code exchange, and user fetch
+- session layer: local token-session DTOs, token issuance, token names, and
+  refresh/revoke classifications
+- auth layer: orchestration across request state, provider calls, session
+  state, storage, and HTTP responses
 - HTTP layer: routing, request parsing, status codes, and JSON responses
 - storage layer: users, GitHub account links, OAuth flows, and token sessions
 - provider adapter: GitHub only in the MVP
@@ -118,11 +124,24 @@ security mode without printing raw secret values.
 
 ### Auth Layer
 
-Implemented responsibility: GitHub OAuth start and callback behavior, PKCE
-verifier protection, local session creation, opaque access-token issuance, and
-browser credential cookie construction. Refresh-token rotation, CSRF proof
-checking, replay handling, and cookie clearing for logout also live behind this
-layer. The same layer exposes in-process opaque access-token validation.
+Implemented responsibility: orchestrate GitHub OAuth start and callback
+behavior, provider calls, local session creation, refresh-token rotation, CSRF
+proof checking, replay handling, logout, cookie delivery, and in-process
+opaque access-token validation.
+
+The auth layer should not own reusable primitives. PKCE, provider calls,
+high-entropy secret generation, token-session DTOs, and storage-domain types
+belong in smaller packages with explicit APIs.
+
+### Primitive and Provider Packages
+
+Implemented responsibility: expose reusable internal APIs for OAuth flow state,
+PKCE verifier/challenge calculation, GitHub provider calls, high-entropy
+secret handling, and token-session state.
+
+These packages are intentionally under `internal/`. They are not external
+module contracts, but within this repository they are component APIs and should
+be reviewed as package boundaries.
 
 ### HTTP Layer
 
@@ -175,5 +194,6 @@ required.
 - `docs/spec/02-github-oauth-pkce-mvp.md`
 - `docs/spec/03-product-direction.md`
 - `docs/designs/0002-sqlite-persistence.md`
+- `docs/designs/0005-reusable-package-boundaries.md`
 - `docs/security.md`
 - `docs/development.md`

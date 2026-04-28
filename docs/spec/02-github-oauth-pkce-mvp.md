@@ -112,6 +112,8 @@ The implementation should follow the standard-library quality bar:
 - explicit protocol steps
 - predictable errors
 - no framework-shaped OAuth abstraction in the first provider
+- reusable package APIs for provider, PKCE, secret, and token-session
+  primitives rather than a broad auth catch-all package
 - tests written with the Go standard library by default
 
 ## Context
@@ -537,6 +539,7 @@ Detailed validation mechanics belong in implementation design.
   `https://rfd.shared.oxide.computer/rfd/0192`
 - `docs/notes/2026-04-27-stdlib-quality-bar.md`
 - `docs/designs/0002-sqlite-persistence.md`
+- `docs/designs/0005-reusable-package-boundaries.md`
 - `docs/spec/04-session-and-token-delivery.md`
 - `docs/spec/05-database-and-persistence-model.md`
 - `docs/spec/06-refresh-token-rotation-and-replay.md`

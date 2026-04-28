@@ -22,6 +22,9 @@ should derive work from an explicit root context such as `signal.NotifyContext`.
 
 ## Package Boundaries
 
+- Treat a package as a reusable API boundary and a file as an editing
+  convenience. Do not split files unless the resulting package API has a clear
+  responsibility and contract.
 - Keep the command entry point thin. It should load config, wire dependencies,
   start the HTTP server, and exit.
 - Keep environment loading and validation separate from auth logic.
@@ -31,6 +34,11 @@ should derive work from an explicit root context such as `signal.NotifyContext`.
   boundary.
 - Keep resource access behind small interfaces when tests need control over
   local state, such as environment and clock access.
+- Before adding or reshaping a package, check the analogous Go standard
+  library source when one exists. Use `net/http` for HTTP boundaries,
+  `database/sql` for storage boundaries, `testing` and `httptest` for tests,
+  `context` and `os/signal` for lifecycle, and `crypto/*` plus
+  `encoding/base64` for token primitives.
 
 HTTP handlers should not contain token-format business logic. Token logic
 should remain testable without opening a listener or spawning a subprocess.

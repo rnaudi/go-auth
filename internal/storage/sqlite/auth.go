@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rnaudi/go-auth/internal/auth"
+	"github.com/rnaudi/go-auth/internal/oauth"
+	sessionpkg "github.com/rnaudi/go-auth/internal/session"
 )
 
 // CreateOAuthFlow stores an in-progress OAuth flow.
-func (s *Store) CreateOAuthFlow(ctx context.Context, flow auth.OAuthFlow) error {
+func (s *Store) CreateOAuthFlow(ctx context.Context, flow oauth.Flow) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO oauth_flows (
 	id,
@@ -37,16 +38,16 @@ INSERT INTO oauth_flows (
 }
 
 // ConsumeOAuthFlow marks the flow identified by stateHash as used.
-func (s *Store) ConsumeOAuthFlow(ctx context.Context, provider string, stateHash []byte, now time.Time) (auth.OAuthFlow, error) {
+func (s *Store) ConsumeOAuthFlow(ctx context.Context, provider string, stateHash []byte, now time.Time) (oauth.Flow, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("begin consume oauth flow: %w", err)
+		return oauth.Flow{}, fmt.Errorf("begin consume oauth flow: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
 	}()
 
-	var flow auth.OAuthFlow
+	var flow oauth.Flow
 	var createdAt, expiresAt string
 	var consumedAt sql.NullString
 	err = tx.QueryRowContext(ctx, `
@@ -66,25 +67,25 @@ WHERE provider = ? AND state_hash = ?`,
 		&consumedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.OAuthFlow{}, auth.ErrOAuthFlowNotFound
+		return oauth.Flow{}, oauth.ErrFlowNotFound
 	}
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("lookup oauth flow: %w", err)
+		return oauth.Flow{}, fmt.Errorf("lookup oauth flow: %w", err)
 	}
 
 	flow.CreatedAt, err = parseTime(createdAt)
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("parse oauth flow created time: %w", err)
+		return oauth.Flow{}, fmt.Errorf("parse oauth flow created time: %w", err)
 	}
 	flow.ExpiresAt, err = parseTime(expiresAt)
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("parse oauth flow expiry: %w", err)
+		return oauth.Flow{}, fmt.Errorf("parse oauth flow expiry: %w", err)
 	}
 	if consumedAt.Valid {
-		return auth.OAuthFlow{}, auth.ErrOAuthFlowConsumed
+		return oauth.Flow{}, oauth.ErrFlowConsumed
 	}
 	if !flow.ExpiresAt.After(now) {
-		return auth.OAuthFlow{}, auth.ErrOAuthFlowExpired
+		return oauth.Flow{}, oauth.ErrFlowExpired
 	}
 
 	res, err := tx.ExecContext(ctx, `
@@ -95,35 +96,35 @@ WHERE id = ? AND consumed_at IS NULL`,
 		flow.ID,
 	)
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("consume oauth flow: %w", err)
+		return oauth.Flow{}, fmt.Errorf("consume oauth flow: %w", err)
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("count consumed oauth flow rows: %w", err)
+		return oauth.Flow{}, fmt.Errorf("count consumed oauth flow rows: %w", err)
 	}
 	if affected != 1 {
-		return auth.OAuthFlow{}, auth.ErrOAuthFlowConsumed
+		return oauth.Flow{}, oauth.ErrFlowConsumed
 	}
 
 	if err := tx.Commit(); err != nil {
-		return auth.OAuthFlow{}, fmt.Errorf("commit consume oauth flow: %w", err)
+		return oauth.Flow{}, fmt.Errorf("commit consume oauth flow: %w", err)
 	}
 	return flow, nil
 }
 
 // CreateLoginSession creates or updates local identity and creates token state.
-func (s *Store) CreateLoginSession(ctx context.Context, login auth.LoginSession) (auth.LoginSessionResult, error) {
+func (s *Store) CreateLoginSession(ctx context.Context, login sessionpkg.Login) (sessionpkg.LoginResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return auth.LoginSessionResult{}, fmt.Errorf("begin create login session: %w", err)
+		return sessionpkg.LoginResult{}, fmt.Errorf("begin create login session: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
 	}()
 
-	userID, err := upsertGitHubAccount(ctx, tx, login)
+	userID, err := upsertOAuthAccount(ctx, tx, login)
 	if err != nil {
-		return auth.LoginSessionResult{}, err
+		return sessionpkg.LoginResult{}, err
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -145,7 +146,7 @@ INSERT INTO token_sessions (
 		login.CSRFTokenHash,
 	)
 	if err != nil {
-		return auth.LoginSessionResult{}, fmt.Errorf("create token session: %w", err)
+		return sessionpkg.LoginResult{}, fmt.Errorf("create token session: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -163,7 +164,7 @@ INSERT INTO refresh_tokens (
 		formatTime(login.RefreshUntil),
 	)
 	if err != nil {
-		return auth.LoginSessionResult{}, fmt.Errorf("create refresh token: %w", err)
+		return sessionpkg.LoginResult{}, fmt.Errorf("create refresh token: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -183,13 +184,13 @@ INSERT INTO access_tokens (
 		formatTime(login.AccessTokenUntil),
 	)
 	if err != nil {
-		return auth.LoginSessionResult{}, fmt.Errorf("create access token: %w", err)
+		return sessionpkg.LoginResult{}, fmt.Errorf("create access token: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return auth.LoginSessionResult{}, fmt.Errorf("commit create login session: %w", err)
+		return sessionpkg.LoginResult{}, fmt.Errorf("commit create login session: %w", err)
 	}
-	return auth.LoginSessionResult{
+	return sessionpkg.LoginResult{
 		UserID:        userID,
 		SessionID:     login.SessionID,
 		AccessTokenID: login.AccessTokenID,
@@ -197,10 +198,10 @@ INSERT INTO access_tokens (
 }
 
 // RotateRefreshToken consumes the current refresh token and stores the next one.
-func (s *Store) RotateRefreshToken(ctx context.Context, rotation auth.RefreshRotation) (auth.RefreshRotationResult, error) {
+func (s *Store) RotateRefreshToken(ctx context.Context, rotation sessionpkg.RefreshRotation) (sessionpkg.RefreshRotationResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("begin rotate refresh token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("begin rotate refresh token: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
@@ -208,22 +209,22 @@ func (s *Store) RotateRefreshToken(ctx context.Context, rotation auth.RefreshRot
 
 	session, err := lookupCurrentRefreshSession(ctx, tx, rotation.RefreshTokenHash, rotation.CSRFTokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := revokeKnownRefreshToken(ctx, tx, rotation.RefreshTokenHash, rotation.CSRFTokenHash, rotation.Now, auth.RevocationReasonRefreshReplay); err != nil {
-			if errors.Is(err, auth.ErrRefreshTokenInvalid) {
-				return auth.RefreshRotationResult{}, auth.ErrRefreshTokenInvalid
+		if err := revokeKnownRefreshToken(ctx, tx, rotation.RefreshTokenHash, rotation.CSRFTokenHash, rotation.Now, sessionpkg.RevocationReasonRefreshReplay); err != nil {
+			if errors.Is(err, sessionpkg.ErrRefreshTokenInvalid) {
+				return sessionpkg.RefreshRotationResult{}, sessionpkg.ErrRefreshTokenInvalid
 			}
-			return auth.RefreshRotationResult{}, err
+			return sessionpkg.RefreshRotationResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return auth.RefreshRotationResult{}, fmt.Errorf("commit refresh token replay revocation: %w", err)
+			return sessionpkg.RefreshRotationResult{}, fmt.Errorf("commit refresh token replay revocation: %w", err)
 		}
-		return auth.RefreshRotationResult{}, auth.ErrRefreshTokenReplay
+		return sessionpkg.RefreshRotationResult{}, sessionpkg.ErrRefreshTokenReplay
 	}
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("lookup current refresh token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("lookup current refresh token: %w", err)
 	}
 	if session.revokedAt.Valid || session.disabledAt.Valid || !session.expiresAt.After(rotation.Now) {
-		return auth.RefreshRotationResult{}, auth.ErrRefreshTokenInvalid
+		return sessionpkg.RefreshRotationResult{}, sessionpkg.ErrRefreshTokenInvalid
 	}
 
 	accessUntil := rotation.AccessTokenUntil
@@ -231,7 +232,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, rotation auth.RefreshRot
 		accessUntil = session.expiresAt
 	}
 	if !accessUntil.After(rotation.Now) {
-		return auth.RefreshRotationResult{}, auth.ErrRefreshTokenInvalid
+		return sessionpkg.RefreshRotationResult{}, sessionpkg.ErrRefreshTokenInvalid
 	}
 
 	res, err := tx.ExecContext(ctx, `
@@ -252,20 +253,20 @@ WHERE id = ?
 		rotation.CSRFTokenHash,
 	)
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("rotate refresh token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("rotate refresh token: %w", err)
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("count rotated refresh token rows: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("count rotated refresh token rows: %w", err)
 	}
 	if affected != 1 {
-		if err := revokeSession(ctx, tx, session.id, rotation.Now, auth.RevocationReasonRefreshReplay); err != nil {
-			return auth.RefreshRotationResult{}, err
+		if err := revokeSession(ctx, tx, session.id, rotation.Now, sessionpkg.RevocationReasonRefreshReplay); err != nil {
+			return sessionpkg.RefreshRotationResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
-			return auth.RefreshRotationResult{}, fmt.Errorf("commit refresh token race revocation: %w", err)
+			return sessionpkg.RefreshRotationResult{}, fmt.Errorf("commit refresh token race revocation: %w", err)
 		}
-		return auth.RefreshRotationResult{}, auth.ErrRefreshTokenReplay
+		return sessionpkg.RefreshRotationResult{}, sessionpkg.ErrRefreshTokenReplay
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -277,7 +278,7 @@ WHERE session_id = ? AND generation = ? AND used_at IS NULL`,
 		session.generation,
 	)
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("mark refresh token used: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("mark refresh token used: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -295,7 +296,7 @@ INSERT INTO refresh_tokens (
 		formatTime(session.expiresAt),
 	)
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("create rotated refresh token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("create rotated refresh token: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -315,13 +316,13 @@ INSERT INTO access_tokens (
 		formatTime(accessUntil),
 	)
 	if err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("create refreshed access token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("create refreshed access token: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return auth.RefreshRotationResult{}, fmt.Errorf("commit rotate refresh token: %w", err)
+		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("commit rotate refresh token: %w", err)
 	}
-	return auth.RefreshRotationResult{
+	return sessionpkg.RefreshRotationResult{
 		UserID:           session.userID,
 		SessionID:        session.id,
 		AccessTokenID:    rotation.AccessTokenID,
@@ -331,7 +332,7 @@ INSERT INTO access_tokens (
 }
 
 // RevokeRefreshToken revokes the refresh-token family for a browser session.
-func (s *Store) RevokeRefreshToken(ctx context.Context, revocation auth.RefreshRevocation) error {
+func (s *Store) RevokeRefreshToken(ctx context.Context, revocation sessionpkg.RefreshRevocation) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin revoke refresh token: %w", err)
@@ -342,7 +343,7 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, revocation auth.RefreshR
 
 	sessionID, err := lookupKnownRefreshSessionID(ctx, tx, revocation.RefreshTokenHash, revocation.CSRFTokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.ErrRefreshTokenInvalid
+		return sessionpkg.ErrRefreshTokenInvalid
 	}
 	if err != nil {
 		return fmt.Errorf("lookup refresh token for revoke: %w", err)
@@ -350,7 +351,7 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, revocation auth.RefreshR
 
 	reason := revocation.Reason
 	if reason == "" {
-		reason = auth.RevocationReasonExplicit
+		reason = sessionpkg.RevocationReasonExplicit
 	}
 	if err := revokeSession(ctx, tx, sessionID, revocation.Now, reason); err != nil {
 		return err
@@ -363,16 +364,16 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, revocation auth.RefreshR
 }
 
 // ValidateAccessToken validates an access-token hash against durable state.
-func (s *Store) ValidateAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (auth.AccessTokenValidation, error) {
+func (s *Store) ValidateAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (sessionpkg.AccessTokenValidation, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("begin validate access token: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("begin validate access token: %w", err)
 	}
 	defer func() {
 		_ = tx.Rollback()
 	}()
 
-	var validation auth.AccessTokenValidation
+	var validation sessionpkg.AccessTokenValidation
 	var accessExpiresAt, sessionExpiresAt string
 	var accessRevokedAt, sessionRevokedAt, userDisabledAt sql.NullString
 	err = tx.QueryRowContext(ctx, `
@@ -400,24 +401,24 @@ WHERE at.token_hash = ? AND at.user_id = ts.user_id`,
 		&userDisabledAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.AccessTokenValidation{}, nil
+		return sessionpkg.AccessTokenValidation{}, nil
 	}
 	if err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("lookup access token: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("lookup access token: %w", err)
 	}
 
 	validation.ExpiresAt, err = parseTime(accessExpiresAt)
 	if err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("parse access token expiry: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("parse access token expiry: %w", err)
 	}
 	sessionExpires, err := parseTime(sessionExpiresAt)
 	if err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("parse token session expiry: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("parse token session expiry: %w", err)
 	}
 
 	if accessRevokedAt.Valid || sessionRevokedAt.Valid || userDisabledAt.Valid ||
 		!validation.ExpiresAt.After(now) || !sessionExpires.After(now) {
-		return auth.AccessTokenValidation{}, nil
+		return sessionpkg.AccessTokenValidation{}, nil
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -428,11 +429,11 @@ WHERE id = ?`,
 		validation.AccessTokenID,
 	)
 	if err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("update access token validation time: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("update access token validation time: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return auth.AccessTokenValidation{}, fmt.Errorf("commit validate access token: %w", err)
+		return sessionpkg.AccessTokenValidation{}, fmt.Errorf("commit validate access token: %w", err)
 	}
 	validation.Active = true
 	return validation, nil
@@ -483,7 +484,7 @@ WHERE ts.current_refresh_token_hash = ? AND ts.csrf_token_hash = ?`,
 func revokeKnownRefreshToken(ctx context.Context, tx *sql.Tx, refreshHash, csrfHash []byte, now time.Time, reason string) error {
 	sessionID, err := lookupKnownRefreshSessionID(ctx, tx, refreshHash, csrfHash)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.ErrRefreshTokenInvalid
+		return sessionpkg.ErrRefreshTokenInvalid
 	}
 	if err != nil {
 		return fmt.Errorf("lookup known refresh token: %w", err)
@@ -532,25 +533,25 @@ WHERE session_id = ? AND revoked_at IS NULL`,
 	return nil
 }
 
-func upsertGitHubAccount(ctx context.Context, tx *sql.Tx, login auth.LoginSession) (string, error) {
+func upsertOAuthAccount(ctx context.Context, tx *sql.Tx, login sessionpkg.Login) (string, error) {
 	now := formatTime(login.CreatedAt)
 
 	var userID string
 	err := tx.QueryRowContext(ctx, `
 SELECT user_id
-FROM oauth_accounts
-WHERE provider = ? AND provider_user_id = ?`,
-		"github",
-		login.GitHubUser.ID,
+	FROM oauth_accounts
+	WHERE provider = ? AND provider_user_id = ?`,
+		login.ProviderUser.Provider,
+		login.ProviderUser.ID,
 	).Scan(&userID)
 	if err == nil {
-		if err := updateGitHubIdentity(ctx, tx, userID, login, now); err != nil {
+		if err := updateOAuthIdentity(ctx, tx, userID, login, now); err != nil {
 			return "", err
 		}
 		return userID, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("lookup github account: %w", err)
+		return "", fmt.Errorf("lookup oauth account: %w", err)
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -562,8 +563,8 @@ INSERT INTO users (
 	updated_at
 ) VALUES (?, ?, ?, ?, ?)`,
 		login.UserID,
-		login.GitHubUser.Name,
-		nullString(login.GitHubUser.Email),
+		login.ProviderUser.Name,
+		nullString(login.ProviderUser.Email),
 		now,
 		now,
 	); err != nil {
@@ -583,25 +584,25 @@ INSERT INTO oauth_accounts (
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		login.AccountID,
 		login.UserID,
-		"github",
-		login.GitHubUser.ID,
-		login.GitHubUser.Login,
-		nullString(login.GitHubUser.Email),
+		login.ProviderUser.Provider,
+		login.ProviderUser.ID,
+		login.ProviderUser.Login,
+		nullString(login.ProviderUser.Email),
 		now,
 		now,
 	); err != nil {
-		return "", fmt.Errorf("create github account: %w", err)
+		return "", fmt.Errorf("create oauth account: %w", err)
 	}
 	return login.UserID, nil
 }
 
-func updateGitHubIdentity(ctx context.Context, tx *sql.Tx, userID string, login auth.LoginSession, now string) error {
+func updateOAuthIdentity(ctx context.Context, tx *sql.Tx, userID string, login sessionpkg.Login, now string) error {
 	if _, err := tx.ExecContext(ctx, `
 UPDATE users
 SET display_name = ?, primary_email = ?, updated_at = ?
 WHERE id = ?`,
-		login.GitHubUser.Name,
-		nullString(login.GitHubUser.Email),
+		login.ProviderUser.Name,
+		nullString(login.ProviderUser.Email),
 		now,
 		userID,
 	); err != nil {
@@ -612,13 +613,13 @@ WHERE id = ?`,
 UPDATE oauth_accounts
 SET provider_login = ?, provider_email = ?, updated_at = ?
 WHERE provider = ? AND provider_user_id = ?`,
-		login.GitHubUser.Login,
-		nullString(login.GitHubUser.Email),
+		login.ProviderUser.Login,
+		nullString(login.ProviderUser.Email),
 		now,
-		"github",
-		login.GitHubUser.ID,
+		login.ProviderUser.Provider,
+		login.ProviderUser.ID,
 	); err != nil {
-		return fmt.Errorf("update github account: %w", err)
+		return fmt.Errorf("update oauth account: %w", err)
 	}
 	return nil
 }
