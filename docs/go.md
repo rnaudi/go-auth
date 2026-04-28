@@ -14,6 +14,12 @@ The quality bar is captured in
 `docs/notes/2026-04-27-stdlib-quality-bar.md`: write `go-auth` as if we were
 designing OAuth-related code for the Go standard library.
 
+Use modern Go features available to the module's declared Go version. Prefer
+current standard-library APIs when they make lifecycle, cancellation, iteration,
+or comparisons clearer without adding cleverness. For example, tests should use
+`testing.T.Context()` for test-owned context values, and long-running processes
+should derive work from an explicit root context such as `signal.NotifyContext`.
+
 ## Package Boundaries
 
 - Keep the command entry point thin. It should load config, wire dependencies,

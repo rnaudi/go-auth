@@ -9,6 +9,8 @@ import (
 )
 
 func TestValidateRedirectTargetRejectsOpenRedirects(t *testing.T) {
+	t.Parallel()
+
 	for _, target := range []string{
 		"https://example.test",
 		"//example.test/path",
@@ -23,6 +25,8 @@ func TestValidateRedirectTargetRejectsOpenRedirects(t *testing.T) {
 }
 
 func TestValidateRedirectTargetAcceptsRelativePath(t *testing.T) {
+	t.Parallel()
+
 	got, err := validateRedirectTarget("/done?from=github")
 	if err != nil {
 		t.Fatalf("validateRedirectTarget() error = %v", err)
@@ -33,6 +37,8 @@ func TestValidateRedirectTargetAcceptsRelativePath(t *testing.T) {
 }
 
 func TestNewRejectsAccessTokenTTLAboveMaximum(t *testing.T) {
+	t.Parallel()
+
 	_, err := New(testConfig(Config{AccessTokenTTL: MaxAccessTokenTTL + time.Second}))
 	if err == nil {
 		t.Fatal("New() error = nil, want non-nil")
@@ -43,12 +49,14 @@ func TestNewRejectsAccessTokenTTLAboveMaximum(t *testing.T) {
 }
 
 func TestValidateAccessTokenRejectsMalformedTokenWithoutStoreLookup(t *testing.T) {
+	t.Parallel()
+
 	service, err := New(testConfig(Config{}))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	got, err := service.ValidateAccessToken(context.Background(), "not-an-access-token")
+	got, err := service.ValidateAccessToken(t.Context(), "not-an-access-token")
 	if err != nil {
 		t.Fatalf("ValidateAccessToken() error = %v", err)
 	}

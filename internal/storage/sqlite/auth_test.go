@@ -1,7 +1,6 @@
 package sqlite
 
 import (
-	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -11,15 +10,17 @@ import (
 )
 
 func TestConsumeOAuthFlowIsSingleUse(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	flow := testOAuthFlow(now)
 
-	if err := store.CreateOAuthFlow(context.Background(), flow); err != nil {
+	if err := store.CreateOAuthFlow(t.Context(), flow); err != nil {
 		t.Fatalf("CreateOAuthFlow() error = %v", err)
 	}
 
-	got, err := store.ConsumeOAuthFlow(context.Background(), "github", flow.StateHash, now)
+	got, err := store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
 	if err != nil {
 		t.Fatalf("first ConsumeOAuthFlow() error = %v", err)
 	}
@@ -27,34 +28,38 @@ func TestConsumeOAuthFlowIsSingleUse(t *testing.T) {
 		t.Fatalf("consumed flow ID = %q, want %q", got.ID, flow.ID)
 	}
 
-	_, err = store.ConsumeOAuthFlow(context.Background(), "github", flow.StateHash, now)
+	_, err = store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
 	if !errors.Is(err, auth.ErrOAuthFlowConsumed) {
 		t.Fatalf("second ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrOAuthFlowConsumed)
 	}
 }
 
 func TestConsumeOAuthFlowRejectsExpiredFlow(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	flow := testOAuthFlow(now)
 	flow.ExpiresAt = now.Add(-time.Second)
 
-	if err := store.CreateOAuthFlow(context.Background(), flow); err != nil {
+	if err := store.CreateOAuthFlow(t.Context(), flow); err != nil {
 		t.Fatalf("CreateOAuthFlow() error = %v", err)
 	}
 
-	_, err := store.ConsumeOAuthFlow(context.Background(), "github", flow.StateHash, now)
+	_, err := store.ConsumeOAuthFlow(t.Context(), "github", flow.StateHash, now)
 	if !errors.Is(err, auth.ErrOAuthFlowExpired) {
 		t.Fatalf("ConsumeOAuthFlow() error = %v, want %v", err, auth.ErrOAuthFlowExpired)
 	}
 }
 
 func TestCreateLoginSessionUpsertsGitHubAccount(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 
 	first := testLoginSession("one", now)
-	result, err := store.CreateLoginSession(context.Background(), first)
+	result, err := store.CreateLoginSession(t.Context(), first)
 	if err != nil {
 		t.Fatalf("first CreateLoginSession() error = %v", err)
 	}
@@ -64,7 +69,7 @@ func TestCreateLoginSessionUpsertsGitHubAccount(t *testing.T) {
 
 	second := testLoginSession("two", now.Add(time.Minute))
 	second.GitHubUser.ID = first.GitHubUser.ID
-	result, err = store.CreateLoginSession(context.Background(), second)
+	result, err = store.CreateLoginSession(t.Context(), second)
 	if err != nil {
 		t.Fatalf("second CreateLoginSession() error = %v", err)
 	}
@@ -84,10 +89,12 @@ func TestCreateLoginSessionUpsertsGitHubAccount(t *testing.T) {
 }
 
 func TestRotateRefreshTokenRotatesCurrentToken(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	login := testLoginSession("one", now)
-	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+	if _, err := store.CreateLoginSession(t.Context(), login); err != nil {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
@@ -100,7 +107,7 @@ func TestRotateRefreshTokenRotatesCurrentToken(t *testing.T) {
 		Now:                  now.Add(time.Minute),
 		AccessTokenUntil:     now.Add(16 * time.Minute),
 	}
-	result, err := store.RotateRefreshToken(context.Background(), rotation)
+	result, err := store.RotateRefreshToken(t.Context(), rotation)
 	if err != nil {
 		t.Fatalf("RotateRefreshToken() error = %v", err)
 	}
@@ -149,10 +156,12 @@ WHERE session_id = ? AND generation = 1 AND used_at IS NOT NULL`,
 }
 
 func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	login := testLoginSession("one", now)
-	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+	if _, err := store.CreateLoginSession(t.Context(), login); err != nil {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
@@ -165,7 +174,7 @@ func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
 		Now:                  now.Add(time.Minute),
 		AccessTokenUntil:     now.Add(16 * time.Minute),
 	}
-	if _, err := store.RotateRefreshToken(context.Background(), firstRotation); err != nil {
+	if _, err := store.RotateRefreshToken(t.Context(), firstRotation); err != nil {
 		t.Fatalf("first RotateRefreshToken() error = %v", err)
 	}
 
@@ -178,7 +187,7 @@ func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
 		Now:                  now.Add(2 * time.Minute),
 		AccessTokenUntil:     now.Add(17 * time.Minute),
 	}
-	_, err := store.RotateRefreshToken(context.Background(), replay)
+	_, err := store.RotateRefreshToken(t.Context(), replay)
 	if !errors.Is(err, auth.ErrRefreshTokenReplay) {
 		t.Fatalf("replay RotateRefreshToken() error = %v, want %v", err, auth.ErrRefreshTokenReplay)
 	}
@@ -208,17 +217,20 @@ WHERE id = ?`,
 		Now:                  now.Add(3 * time.Minute),
 		AccessTokenUntil:     now.Add(18 * time.Minute),
 	}
-	_, err = store.RotateRefreshToken(context.Background(), current)
+	_, err = store.RotateRefreshToken(t.Context(), current)
 	if !errors.Is(err, auth.ErrRefreshTokenInvalid) {
 		t.Fatalf("current RotateRefreshToken() after replay error = %v, want %v", err, auth.ErrRefreshTokenInvalid)
 	}
 }
 
 func TestRotateRefreshTokenConcurrentRequestsHaveOneWinner(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
+	ctx := t.Context()
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	login := testLoginSession("one", now)
-	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+	if _, err := store.CreateLoginSession(ctx, login); err != nil {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
@@ -231,7 +243,7 @@ func TestRotateRefreshTokenConcurrentRequestsHaveOneWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := store.RotateRefreshToken(context.Background(), auth.RefreshRotation{
+			_, err := store.RotateRefreshToken(ctx, auth.RefreshRotation{
 				RefreshTokenHash:     login.RefreshTokenHash,
 				CSRFTokenHash:        login.CSRFTokenHash,
 				NextRefreshTokenHash: auth.HashSecret("refresh-" + suffix),
@@ -281,10 +293,12 @@ WHERE id = ?`,
 }
 
 func TestRevokeRefreshTokenIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	login := testLoginSession("one", now)
-	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+	if _, err := store.CreateLoginSession(t.Context(), login); err != nil {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
@@ -294,10 +308,10 @@ func TestRevokeRefreshTokenIsIdempotent(t *testing.T) {
 		Now:              now.Add(time.Minute),
 		Reason:           auth.RevocationReasonExplicit,
 	}
-	if err := store.RevokeRefreshToken(context.Background(), revocation); err != nil {
+	if err := store.RevokeRefreshToken(t.Context(), revocation); err != nil {
 		t.Fatalf("first RevokeRefreshToken() error = %v", err)
 	}
-	if err := store.RevokeRefreshToken(context.Background(), revocation); err != nil {
+	if err := store.RevokeRefreshToken(t.Context(), revocation); err != nil {
 		t.Fatalf("second RevokeRefreshToken() error = %v", err)
 	}
 
@@ -316,15 +330,17 @@ WHERE session_id = ? AND revoked_at IS NOT NULL`,
 }
 
 func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 	login := testLoginSession("one", now)
-	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+	if _, err := store.CreateLoginSession(t.Context(), login); err != nil {
 		t.Fatalf("CreateLoginSession() error = %v", err)
 	}
 
 	validatedAt := now.Add(time.Minute)
-	got, err := store.ValidateAccessToken(context.Background(), login.AccessTokenHash, validatedAt)
+	got, err := store.ValidateAccessToken(t.Context(), login.AccessTokenHash, validatedAt)
 	if err != nil {
 		t.Fatalf("ValidateAccessToken() error = %v", err)
 	}
@@ -354,6 +370,8 @@ WHERE id = ?`,
 }
 
 func TestValidateAccessTokenRejectsInactiveTokenStates(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		suffix string
@@ -389,7 +407,7 @@ WHERE id = ?`,
 			suffix: "revoked",
 			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
 				t.Helper()
-				err := store.RevokeRefreshToken(context.Background(), auth.RefreshRevocation{
+				err := store.RevokeRefreshToken(t.Context(), auth.RefreshRevocation{
 					RefreshTokenHash: login.RefreshTokenHash,
 					CSRFTokenHash:    login.CSRFTokenHash,
 					Now:              now.Add(time.Minute),
@@ -437,16 +455,19 @@ WHERE id = ?`,
 	}
 
 	for _, tc := range cases {
+		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			store := openTestStore(t)
 			now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
 			login := testLoginSession(tc.suffix, now)
-			if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+			if _, err := store.CreateLoginSession(t.Context(), login); err != nil {
 				t.Fatalf("CreateLoginSession() error = %v", err)
 			}
 
 			tc.edit(t, store, login, now)
-			got, err := store.ValidateAccessToken(context.Background(), login.AccessTokenHash, now.Add(2*time.Minute))
+			got, err := store.ValidateAccessToken(t.Context(), login.AccessTokenHash, now.Add(2*time.Minute))
 			if err != nil {
 				t.Fatalf("ValidateAccessToken() error = %v", err)
 			}

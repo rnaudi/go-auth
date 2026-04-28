@@ -7,6 +7,8 @@ import (
 )
 
 func TestLoadUsesDefaults(t *testing.T) {
+	t.Parallel()
+
 	cfg, err := Load(testEnv(nil).lookup)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -27,6 +29,8 @@ func TestLoadUsesDefaults(t *testing.T) {
 }
 
 func TestLoadUsesConfiguredAddrAndCookieSecure(t *testing.T) {
+	t.Parallel()
+
 	cfg, err := Load(testEnv(map[string]string{
 		"GO_AUTH_ADDR":          "127.0.0.1:0",
 		"GO_AUTH_COOKIE_SECURE": "false",
@@ -44,6 +48,8 @@ func TestLoadUsesConfiguredAddrAndCookieSecure(t *testing.T) {
 }
 
 func TestLoadRejectsEmptyConfiguredAddr(t *testing.T) {
+	t.Parallel()
+
 	_, err := Load(testEnv(map[string]string{"GO_AUTH_ADDR": "  "}).lookup)
 	if err == nil {
 		t.Fatal("Load() error = nil, want non-nil")
@@ -55,6 +61,8 @@ func TestLoadRejectsEmptyConfiguredAddr(t *testing.T) {
 }
 
 func TestLoadRejectsMissingDatabasePath(t *testing.T) {
+	t.Parallel()
+
 	env := testEnv(nil)
 	delete(env, "GO_AUTH_DATABASE_PATH")
 
@@ -68,6 +76,8 @@ func TestLoadRejectsMissingDatabasePath(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidEncryptionKeyWithoutEchoingValue(t *testing.T) {
+	t.Parallel()
+
 	secret := "not-base64"
 
 	_, err := Load(testEnv(map[string]string{"GO_AUTH_ENCRYPTION_KEY": secret}).lookup)

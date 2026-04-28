@@ -1,13 +1,14 @@
 package sqlite
 
 import (
-	"context"
 	"database/sql"
 	"path/filepath"
 	"testing"
 )
 
 func TestMigrateCreatesSchema(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 
 	rows, err := store.db.Query(`
@@ -52,9 +53,11 @@ ORDER BY name`)
 }
 
 func TestMigrateIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 
-	if err := store.Migrate(context.Background()); err != nil {
+	if err := store.Migrate(t.Context()); err != nil {
 		t.Fatalf("second Migrate() error = %v", err)
 	}
 
@@ -69,6 +72,8 @@ func TestMigrateIsIdempotent(t *testing.T) {
 }
 
 func TestMigrateAddsCSRFTokenHash(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 
 	var found bool
@@ -100,6 +105,8 @@ func TestMigrateAddsCSRFTokenHash(t *testing.T) {
 }
 
 func TestForeignKeysAreEnforced(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 
 	_, err := store.db.Exec(`
@@ -124,6 +131,8 @@ INSERT INTO oauth_accounts (
 }
 
 func TestProviderUserIDIsUnique(t *testing.T) {
+	t.Parallel()
+
 	store := openTestStore(t)
 
 	insertUser(t, store.db, "user_1")
@@ -152,7 +161,9 @@ INSERT INTO oauth_accounts (
 }
 
 func TestOpenRejectsEmptyPath(t *testing.T) {
-	_, err := Open(context.Background(), " ")
+	t.Parallel()
+
+	_, err := Open(t.Context(), " ")
 	if err == nil {
 		t.Fatal("Open() error = nil, want non-nil")
 	}
@@ -166,11 +177,11 @@ func openTestStore(t *testing.T) *Store {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "go-auth-test.db")
-	store, err := Open(context.Background(), path)
+	store, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
-	if err := store.Migrate(context.Background()); err != nil {
+	if err := store.Migrate(t.Context()); err != nil {
 		store.Close()
 		t.Fatalf("Migrate() error = %v", err)
 	}

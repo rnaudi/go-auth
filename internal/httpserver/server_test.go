@@ -8,6 +8,8 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(New(Config{}))
 	t.Cleanup(server.Close)
 

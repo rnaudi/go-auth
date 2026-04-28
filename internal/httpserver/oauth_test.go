@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
@@ -21,15 +20,17 @@ import (
 )
 
 func TestGitHubOAuthLoginFlow(t *testing.T) {
+	t.Parallel()
+
 	provider := newFakeGitHub(t)
 	defer provider.Close()
 
 	path := filepath.Join(t.TempDir(), "go-auth.db")
-	store, err := sqlite.Open(context.Background(), path)
+	store, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
-	if err := store.Migrate(context.Background()); err != nil {
+	if err := store.Migrate(t.Context()); err != nil {
 		store.Close()
 		t.Fatalf("Migrate() error = %v", err)
 	}
@@ -154,6 +155,8 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 }
 
 func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
+	t.Parallel()
+
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
@@ -197,6 +200,8 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 }
 
 func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
+	t.Parallel()
+
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
@@ -209,6 +214,8 @@ func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
 }
 
 func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
+	t.Parallel()
+
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
@@ -230,10 +237,12 @@ func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
 }
 
 func TestOAuthAccessTokenValidationUsesIssuedCookie(t *testing.T) {
+	t.Parallel()
+
 	env := newOAuthTestEnv(t)
 	login := env.login(t, "/done")
 
-	validated, err := env.service.ValidateAccessToken(context.Background(), login.access.Value)
+	validated, err := env.service.ValidateAccessToken(t.Context(), login.access.Value)
 	if err != nil {
 		t.Fatalf("ValidateAccessToken() error = %v", err)
 	}
@@ -250,7 +259,7 @@ func TestOAuthAccessTokenValidationUsesIssuedCookie(t *testing.T) {
 		t.Fatalf("revoke status = %d, want %d", got, want)
 	}
 
-	validated, err = env.service.ValidateAccessToken(context.Background(), login.access.Value)
+	validated, err = env.service.ValidateAccessToken(t.Context(), login.access.Value)
 	if err != nil {
 		t.Fatalf("ValidateAccessToken() after revoke error = %v", err)
 	}
@@ -281,11 +290,11 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 	t.Cleanup(provider.Close)
 
 	path := filepath.Join(t.TempDir(), "go-auth.db")
-	store, err := sqlite.Open(context.Background(), path)
+	store, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
-	if err := store.Migrate(context.Background()); err != nil {
+	if err := store.Migrate(t.Context()); err != nil {
 		store.Close()
 		t.Fatalf("Migrate() error = %v", err)
 	}

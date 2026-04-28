@@ -49,6 +49,11 @@ Each test should:
 2. call the system under test through a public or stable package boundary
 3. compare the result to an expected value or observable output
 
+Prefer public API and stable package boundaries over unexported helpers. Tests
+should validate observable behavior and workflows, not private implementation
+steps. In this repository, an `internal/...` package can still expose a stable
+package boundary for neighboring packages.
+
 Prefer descriptive names:
 
 ```go
@@ -58,6 +63,27 @@ func TestIssueTokenRequiresAdminBearer(t *testing.T)
 
 Use one logical assertion per test when practical. Multiple concrete assertions
 are fine when they verify one behavior, such as status code plus response body.
+
+Use table-driven tests when the cases make branch coverage or boundary coverage
+clearer. Do not force a table around a single workflow; a straight-line
+integration test is often easier to read.
+
+## Parallel and Isolated
+
+Tests run fast because they are isolated and parallel by default.
+
+Every top-level test must call `t.Parallel()` at the start of the body, before
+setup. Subtests created with `t.Run` must also call `t.Parallel()` unless they
+intentionally depend on serial ordering.
+
+Use `t.Context()` for test-scoped operations that accept `context.Context`.
+Only use `context.Background()` in tests when the test is explicitly proving
+root-context behavior.
+
+If a test cannot run in parallel, add a short comment that names the shared
+resource or ordering constraint. Prefer fixing the shared state with temp dirs,
+local `httptest` servers, injected clocks, deterministic readers, and per-test
+stores instead of opting out.
 
 ## Assertion Pattern
 
@@ -130,7 +156,7 @@ Use resource boundaries to decide test shape:
 
 | Resource | Small test | Larger test |
 | --- | --- | --- |
-| CPU and memory only | normal unit test | property or table test if needed |
+| CPU and memory only | normal package test | property or table test if needed |
 | Filesystem | temp directory | integration-style test |
 | Network | `httptest` server or fake client | no external network |
 | Environment | fake environment map | controlled process env only when needed |
@@ -197,6 +223,12 @@ Prefer risk-driven coverage over coverage theater. A small number of tests that
 exercise the public behavior, error boundary, and secret-safety invariant is
 better than many brittle tests that mirror internal branches.
 
+## Property Tests
+
+Use `testing/quick` for invariants when generated inputs would find meaningful
+edge cases. Keep the property small, deterministic, and tied to public behavior.
+Do not add external property-testing libraries without an approved ADR.
+
 ## Anti-Patterns
 
 - Hidden setup that changes what the test means.
@@ -216,7 +248,7 @@ better than many brittle tests that mirror internal branches.
 - Can a reader understand the input without chasing fixtures?
 - Does the test avoid real secrets and private infrastructure?
 - Does it use a fake at the right resource boundary?
-- Is the test stable under parallel runs?
+- Does every top-level test and subtest call `t.Parallel()`, or document why it cannot?
 - Is the failure message useful enough to debug quickly?
 
 ## References
