@@ -37,9 +37,9 @@ Use these runtime defaults and contracts for the MVP:
   local configuration.
 - Refresh and revoke CSRF: require the `go_auth_csrf` cookie value to be echoed
   in `X-CSRF-Token`, and verify it against the token-session hash.
-- Access-token validation: Phase 2 issues opaque database-backed access tokens
-  but does not expose introspection. The validation boundary is implemented in
-  the later access-token validation slice.
+- Access-token validation: issue opaque database-backed access tokens and use
+  an in-process validation boundary for the MVP. HTTP introspection is
+  deferred.
 
 ## Rationale
 
@@ -55,9 +55,9 @@ browser code can echo it in a header without exposing the bearer credentials.
 Its path is `/` so application code outside `/oauth/token` can read it; the
 refresh bearer cookie remains path-scoped to the token endpoints.
 
-Deferring introspection keeps the first implementation slice focused on the
-browser OAuth login path while preserving the opaque database-backed token
-format chosen in `docs/spec/07-access-token-format.md`.
+Deferring HTTP introspection keeps the first implementation focused on the
+browser OAuth flow while preserving the opaque database-backed token format
+chosen in `docs/spec/07-access-token-format.md`.
 
 ## Consequences
 
@@ -66,8 +66,8 @@ format chosen in `docs/spec/07-access-token-format.md`.
 - Tests need synthetic encryption key material.
 - Refresh and revoke implementation must add the CSRF header check before
   rotating or revoking sessions.
-- First-party services cannot validate access tokens until the validation
-  boundary slice lands.
+- First-party services outside the `go-auth` process need a future HTTP
+  introspection or package distribution contract.
 
 ## References
 
@@ -76,3 +76,4 @@ format chosen in `docs/spec/07-access-token-format.md`.
 - `docs/spec/04-session-and-token-delivery.md`
 - `docs/spec/06-refresh-token-rotation-and-replay.md`
 - `docs/spec/07-access-token-format.md`
+- `docs/designs/0004-access-token-validation-boundary.md`

@@ -315,6 +315,148 @@ WHERE session_id = ? AND revoked_at IS NOT NULL`,
 	}
 }
 
+func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	login := testLoginSession("one", now)
+	if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+		t.Fatalf("CreateLoginSession() error = %v", err)
+	}
+
+	validatedAt := now.Add(time.Minute)
+	got, err := store.ValidateAccessToken(context.Background(), login.AccessTokenHash, validatedAt)
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	want := auth.AccessTokenValidation{
+		Active:        true,
+		UserID:        login.UserID,
+		SessionID:     login.SessionID,
+		AccessTokenID: login.AccessTokenID,
+		ExpiresAt:     login.AccessTokenUntil,
+	}
+	if got != want {
+		t.Fatalf("ValidateAccessToken() = %+v, want %+v", got, want)
+	}
+
+	var lastValidatedAt string
+	if err := store.db.QueryRow(`
+SELECT last_validated_at
+FROM access_tokens
+WHERE id = ?`,
+		login.AccessTokenID,
+	).Scan(&lastValidatedAt); err != nil {
+		t.Fatalf("query last_validated_at: %v", err)
+	}
+	if got, want := lastValidatedAt, formatTime(validatedAt); got != want {
+		t.Fatalf("last_validated_at = %q, want %q", got, want)
+	}
+}
+
+func TestValidateAccessTokenRejectsInactiveTokenStates(t *testing.T) {
+	cases := []struct {
+		name   string
+		suffix string
+		edit   func(*testing.T, *Store, auth.LoginSession, time.Time)
+	}{
+		{
+			name:   "unknown",
+			suffix: "unknown",
+			edit: func(t *testing.T, _ *Store, login auth.LoginSession, _ time.Time) {
+				t.Helper()
+				login.AccessTokenHash[0] ^= 0xff
+			},
+		},
+		{
+			name:   "expired access token",
+			suffix: "expired",
+			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+				t.Helper()
+				_, err := store.db.Exec(`
+UPDATE access_tokens
+SET expires_at = ?
+WHERE id = ?`,
+					formatTime(now.Add(-time.Second)),
+					login.AccessTokenID,
+				)
+				if err != nil {
+					t.Fatalf("expire access token: %v", err)
+				}
+			},
+		},
+		{
+			name:   "revoked session",
+			suffix: "revoked",
+			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+				t.Helper()
+				err := store.RevokeRefreshToken(context.Background(), auth.RefreshRevocation{
+					RefreshTokenHash: login.RefreshTokenHash,
+					CSRFTokenHash:    login.CSRFTokenHash,
+					Now:              now.Add(time.Minute),
+					Reason:           auth.RevocationReasonExplicit,
+				})
+				if err != nil {
+					t.Fatalf("RevokeRefreshToken() error = %v", err)
+				}
+			},
+		},
+		{
+			name:   "revoked access token",
+			suffix: "revoked-access",
+			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+				t.Helper()
+				_, err := store.db.Exec(`
+UPDATE access_tokens
+SET revoked_at = ?
+WHERE id = ?`,
+					formatTime(now.Add(time.Minute)),
+					login.AccessTokenID,
+				)
+				if err != nil {
+					t.Fatalf("revoke access token: %v", err)
+				}
+			},
+		},
+		{
+			name:   "disabled user",
+			suffix: "disabled",
+			edit: func(t *testing.T, store *Store, login auth.LoginSession, now time.Time) {
+				t.Helper()
+				_, err := store.db.Exec(`
+UPDATE users
+SET disabled_at = ?
+WHERE id = ?`,
+					formatTime(now.Add(time.Minute)),
+					login.UserID,
+				)
+				if err != nil {
+					t.Fatalf("disable user: %v", err)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := openTestStore(t)
+			now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+			login := testLoginSession(tc.suffix, now)
+			if _, err := store.CreateLoginSession(context.Background(), login); err != nil {
+				t.Fatalf("CreateLoginSession() error = %v", err)
+			}
+
+			tc.edit(t, store, login, now)
+			got, err := store.ValidateAccessToken(context.Background(), login.AccessTokenHash, now.Add(2*time.Minute))
+			if err != nil {
+				t.Fatalf("ValidateAccessToken() error = %v", err)
+			}
+			if got.Active {
+				t.Fatalf("ValidateAccessToken() Active = true, want false")
+			}
+		})
+	}
+}
+
 func testOAuthFlow(now time.Time) auth.OAuthFlow {
 	return auth.OAuthFlow{
 		ID:                 "flow_test",

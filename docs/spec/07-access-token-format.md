@@ -14,9 +14,10 @@ discussion = ""
 `go-auth` should issue short-lived first-party access tokens after a successful
 GitHub OAuth + PKCE login. For the MVP, the preferred access-token format is an
 opaque, high-entropy bearer token backed by a database token-session record and
-validated through `go-auth` introspection. Signed self-contained tokens remain a
-future option, but they require a stronger key-rotation, claim, revocation, and
-service-validation contract before implementation.
+validated through a `go-auth` boundary. HTTP introspection and signed
+self-contained tokens remain future options, but they require stronger service
+authentication, key-rotation, claim, revocation, and service-validation
+contracts before implementation.
 
 ## Status and Discussion
 
@@ -57,8 +58,9 @@ Current condition:
 - a Go module, `GET /healthz`, and GitHub OAuth callback exist
 - SQLite is the accepted database engine
 - callback creates opaque access-token values and stores access-token hashes
-- no introspection endpoint, signing key contract, or downstream validation
-  package exists
+- the auth service exposes in-process opaque access-token validation
+- no HTTP introspection endpoint, signing key contract, or downstream
+  validation package exists
 - `docs/spec/02-github-oauth-pkce-mvp.md` requires local access and refresh
   token issuance but does not choose the access-token format
 - project guidance requires standard-library-first production code and
@@ -162,17 +164,15 @@ server-side.
 
 ### TTL
 
-Access tokens must be short-lived. The MVP default should be measured in
-minutes, not days. A candidate default is 15 minutes.
+Access tokens must be short-lived. The MVP default is 15 minutes, and the
+maximum allowed configured TTL is 1 hour.
 
 The implementation must enforce:
 
 - configured access-token TTL is positive
 - configured access-token TTL has a maximum bound
-- expiry is checked during introspection and service validation
+- expiry is checked during service validation and future introspection
 - expired tokens are rejected without echoing token values
-
-The exact default and maximum TTL should be approved before implementation.
 
 ### Revocation
 
@@ -183,18 +183,19 @@ When a token session is revoked:
 
 - existing access tokens for the session are rejected
 - refresh-token rotation for the session is rejected
-- introspection returns inactive status
+- validation returns inactive status
 - logs and errors identify the safe token ID or session ID only after a token
   has been validated or matched by hash
 
 Revocation must not require waiting for access-token expiry.
 
-### Introspection
+### Validation Boundary
 
-First-party services validate opaque tokens by calling a `go-auth`
-introspection boundary.
+First-party services validate opaque tokens through a `go-auth` validation
+boundary. The MVP implements an in-process auth service boundary and defers
+HTTP introspection until service-to-`go-auth` authentication is specified.
 
-The MVP introspection response should expose only safe validation facts:
+The MVP validation result should expose only safe validation facts:
 
 - active: whether the token is valid, unexpired, and not revoked
 - subject user ID, when active
@@ -207,8 +208,8 @@ Inactive responses must not reveal whether the token was malformed, unknown,
 expired, or revoked unless an operator-only surface explicitly needs that
 distinction.
 
-The service-to-`go-auth` authentication mechanism for introspection is not
-defined here. It must be specified before the endpoint is implemented.
+The service-to-`go-auth` authentication mechanism for HTTP introspection is not
+defined here. It must be specified before an HTTP endpoint is implemented.
 
 ### Service Validation
 
@@ -216,8 +217,9 @@ First-party services must treat access tokens as bearer credentials and must
 not parse opaque token values. They validate by:
 
 1. extracting the bearer token from the approved request location
-2. sending it to `go-auth` introspection over an approved first-party channel
-3. accepting the request only when introspection returns active status and the
+2. sending it to a `go-auth` validation boundary over an approved first-party
+   channel
+3. accepting the request only when validation returns active status and the
    expected user/session facts
 4. logging only safe request and token metadata, never the bearer value
 
@@ -331,7 +333,7 @@ Future implementation must include standard-library-only tests for:
 - refresh rotation does not require storing plaintext access tokens
 - TTL minimum and maximum bounds are enforced
 - token values and fake secrets do not appear in errors, responses, or logs
-- introspection inactive responses do not leak token existence
+- inactive validation results do not leak token existence
 - service validation uses an explicit boundary rather than parsing opaque token
   values
 
@@ -357,8 +359,7 @@ They must not call GitHub or any external network.
 - Revocation behavior is defined for active token sessions.
 - First-party service validation is defined through introspection or an
   equivalent `go-auth` boundary.
-- Access-token TTL behavior has a short default direction and bounded
-  configuration requirement.
+- Access-token TTL behavior has a 15-minute default and 1-hour maximum bound.
 - Safe logging and error constraints cover bearer values, refresh tokens,
   provider tokens, and signing keys.
 - Signed-token prerequisites are documented before any JWT, JWS, PASETO, JWKS,
@@ -382,13 +383,12 @@ or overly specific inactive-token responses.
 
 ## Open Questions
 
-- What default and maximum access-token TTL should the MVP use?
-- What authenticates first-party services to the introspection endpoint?
-- Should introspection be an HTTP endpoint, a Go package boundary, or both?
+- What authenticates first-party services to a future HTTP introspection
+  endpoint?
 - Can first-party services cache introspection results, and what maximum cache
   duration is acceptable for revocation?
-- Should token IDs be externally visible in active introspection responses, or
-  limited to operator/audit surfaces?
+- Should token IDs be externally visible in future HTTP introspection responses,
+  or limited to operator/audit surfaces?
 - Should revocation apply only to a token session, or should individual access
   token revocation be supported?
 - What scopes or permissions, if any, belong in MVP token validation responses?

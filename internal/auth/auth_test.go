@@ -42,6 +42,21 @@ func TestNewRejectsAccessTokenTTLAboveMaximum(t *testing.T) {
 	}
 }
 
+func TestValidateAccessTokenRejectsMalformedTokenWithoutStoreLookup(t *testing.T) {
+	service, err := New(testConfig(Config{}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	got, err := service.ValidateAccessToken(context.Background(), "not-an-access-token")
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if got.Active {
+		t.Fatal("ValidateAccessToken() Active = true, want false")
+	}
+}
+
 func testConfig(overrides Config) Config {
 	cfg := Config{
 		Store:              testStore{},
@@ -78,4 +93,8 @@ func (testStore) RotateRefreshToken(context.Context, RefreshRotation) (RefreshRo
 
 func (testStore) RevokeRefreshToken(context.Context, RefreshRevocation) error {
 	return errors.New("not implemented")
+}
+
+func (testStore) ValidateAccessToken(context.Context, []byte, time.Time) (AccessTokenValidation, error) {
+	return AccessTokenValidation{}, errors.New("not implemented")
 }

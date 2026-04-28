@@ -7,7 +7,8 @@ runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub OAuth
 start and callback routes, SQLite schema migrations, encrypted PKCE verifier
 storage, local user/account upsert, and browser credential cookie issuance.
 Refresh-token rotation, replay revocation, and browser logout are implemented.
-Access-token validation remains specified but not implemented.
+Opaque access-token validation exists as an in-process auth service boundary.
+HTTP introspection remains specified but not implemented.
 
 ## System Context
 
@@ -44,7 +45,8 @@ boundaries:
 - provider adapter: GitHub only in the MVP
 
 The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
-exist today for the login start, callback, refresh, and revoke paths.
+exist today for the login start, callback, refresh, revoke, and in-process
+access-token validation paths.
 
 ## HTTP Surface
 
@@ -92,6 +94,16 @@ Implemented token-session flow:
 5. revoke requests mark the current token family revoked and clear browser
    cookies
 
+Implemented access-token validation flow:
+
+1. an internal caller presents an opaque access token to the auth service
+2. malformed token values return an inactive result without a storage lookup
+3. SQLite validates the access-token hash against access-token, token-session,
+   and user state
+4. active results include safe user, token, session, and expiry metadata
+5. inactive results do not reveal whether the token was unknown, expired,
+   revoked, attached to a revoked session, or attached to a disabled user
+
 ## Major Components
 
 ### Command Layer
@@ -110,7 +122,7 @@ Implemented responsibility: GitHub OAuth start and callback behavior, PKCE
 verifier protection, local session creation, opaque access-token issuance, and
 browser credential cookie construction. Refresh-token rotation, CSRF proof
 checking, replay handling, and cookie clearing for logout also live behind this
-layer.
+layer. The same layer exposes in-process opaque access-token validation.
 
 ### HTTP Layer
 

@@ -40,10 +40,10 @@ The product behavior is described across these specs:
 The repository has an initial GitHub OAuth start and callback implementation.
 A Go module, `go-auth` command, `GET /healthz`, OAuth routes, SQLite
 persistence, refresh-token rotation, current-session revoke, and HTTP
-integration tests now exist. Access-token validation remains to be implemented.
-Future auth implementation must follow the standard-library quality bar: direct
-Go, minimal dependencies, standard-library tests, and explicit auth protocol
-steps.
+integration tests now exist. Opaque access-token validation exists through the
+auth service boundary. Future auth implementation must follow the
+standard-library quality bar: direct Go, minimal dependencies, standard-library
+tests, and explicit auth protocol steps.
 
 GitHub's OAuth App web flow documents PKCE parameters for OAuth Apps, including
 S256 `code_challenge` values and `code_verifier` token exchange parameters. The
@@ -250,7 +250,7 @@ This design should carry the implementation-specific detail:
 
 - **Phase 0: Approve blocking decisions** - choose access-token TTL,
   refresh-token family TTL, PKCE verifier protection, CSRF construction, cookie
-  names and paths, and any introspection authentication needed for the MVP.
+  names and paths, and the MVP access-token validation boundary.
 - **Phase 1: Establish the Go skeleton** - create the module, define
   development commands, add config loading, add a thin command entry point, and
   expose `GET /healthz`.
@@ -278,8 +278,7 @@ These decisions are resolved in `docs/designs/0003-oauth-runtime-decisions.md`:
 - refresh-token family TTL
 - CSRF construction for refresh and revoke
 - credential cookie names, paths, and local-development `Secure` behavior
-- first-party access-token validation boundary and whether introspection is in
-  the first implementation slice
+- first-party access-token validation boundary
 
 SQLite and project-owned migrations are recorded in
 `docs/designs/0002-sqlite-persistence.md`. Persistence tests still need to
@@ -334,8 +333,6 @@ handler tests only when they preserve the real storage contract being tested.
 
 ## Open Questions
 
-- Does spec 02 need access-token introspection in the first implementation
-  slice, and if so how are first-party services authenticated?
 - Should the live GitHub smoke check be a runbook only, or an opt-in Go test
   guarded by environment variables?
 

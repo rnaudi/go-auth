@@ -229,10 +229,41 @@ func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
 	}
 }
 
+func TestOAuthAccessTokenValidationUsesIssuedCookie(t *testing.T) {
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	validated, err := env.service.ValidateAccessToken(context.Background(), login.access.Value)
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if !validated.Active {
+		t.Fatal("ValidateAccessToken() Active = false, want true")
+	}
+	if validated.UserID == "" || validated.SessionID == "" || validated.AccessTokenID == "" || validated.ExpiresAt.IsZero() {
+		t.Fatalf("ValidateAccessToken() = %+v, want active metadata", validated)
+	}
+
+	revokeRes := env.postToken(t, "/oauth/token/revoke", login.refresh, login.csrf, login.csrf.Value)
+	defer revokeRes.Body.Close()
+	if got, want := revokeRes.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("revoke status = %d, want %d", got, want)
+	}
+
+	validated, err = env.service.ValidateAccessToken(context.Background(), login.access.Value)
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() after revoke error = %v", err)
+	}
+	if validated.Active {
+		t.Fatal("ValidateAccessToken() after revoke Active = true, want false")
+	}
+}
+
 type oauthTestEnv struct {
-	server *httptest.Server
-	client *http.Client
-	dbPath string
+	server  *httptest.Server
+	client  *http.Client
+	service *auth.Service
+	dbPath  string
 
 	provider *fakeGitHub
 }
@@ -290,6 +321,7 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 	return &oauthTestEnv{
 		server:   server,
 		client:   client,
+		service:  service,
 		dbPath:   path,
 		provider: provider,
 	}

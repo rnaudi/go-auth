@@ -57,6 +57,7 @@ type Store interface {
 	CreateLoginSession(context.Context, LoginSession) (LoginSessionResult, error)
 	RotateRefreshToken(context.Context, RefreshRotation) (RefreshRotationResult, error)
 	RevokeRefreshToken(context.Context, RefreshRevocation) error
+	ValidateAccessToken(context.Context, []byte, time.Time) (AccessTokenValidation, error)
 }
 
 // Config contains auth runtime settings.
@@ -168,6 +169,16 @@ type RefreshRevocation struct {
 	CSRFTokenHash    []byte
 	Now              time.Time
 	Reason           string
+}
+
+// AccessTokenValidation is the safe result of validating an access token.
+type AccessTokenValidation struct {
+	Active bool
+
+	UserID        string
+	SessionID     string
+	AccessTokenID string
+	ExpiresAt     time.Time
 }
 
 type githubClient struct {
@@ -451,6 +462,14 @@ func (s *Service) HandleTokenRevoke(w http.ResponseWriter, r *http.Request) {
 
 	s.clearLoginCookies(w)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ValidateAccessToken validates an opaque access token through go-auth state.
+func (s *Service) ValidateAccessToken(ctx context.Context, token string) (AccessTokenValidation, error) {
+	if !strings.HasPrefix(token, "gat_") {
+		return AccessTokenValidation{}, nil
+	}
+	return s.store.ValidateAccessToken(ctx, HashSecret(token), s.now())
 }
 
 func (s *Service) callbackURL() string {

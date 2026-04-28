@@ -162,7 +162,8 @@ Current condition:
 - SQLite is the accepted database engine
 - refresh-token rotation, replay revocation, and current-session revoke are
   implemented
-- access-token validation is not implemented yet
+- opaque access-token validation is implemented through the auth service
+  boundary
 - quality guidance requires standard-library-first Go and
   standard-library-only tests by default
 
@@ -526,7 +527,6 @@ Detailed validation mechanics belong in implementation design.
 
 - Should the MVP require GitHub verified email?
 - Should the MVP restrict login by GitHub organization or team?
-- Does the MVP need an introspection endpoint for first-party services?
 - What should the post-login success and failure redirects be?
 
 ## References

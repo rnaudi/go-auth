@@ -362,6 +362,82 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, revocation auth.RefreshR
 	return nil
 }
 
+// ValidateAccessToken validates an access-token hash against durable state.
+func (s *Store) ValidateAccessToken(ctx context.Context, tokenHash []byte, now time.Time) (auth.AccessTokenValidation, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("begin validate access token: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	var validation auth.AccessTokenValidation
+	var accessExpiresAt, sessionExpiresAt string
+	var accessRevokedAt, sessionRevokedAt, userDisabledAt sql.NullString
+	err = tx.QueryRowContext(ctx, `
+SELECT at.id,
+	at.session_id,
+	ts.user_id,
+	at.expires_at,
+	at.revoked_at,
+	ts.expires_at,
+	ts.revoked_at,
+	users.disabled_at
+FROM access_tokens AS at
+JOIN token_sessions AS ts ON ts.id = at.session_id
+JOIN users ON users.id = ts.user_id
+WHERE at.token_hash = ? AND at.user_id = ts.user_id`,
+		tokenHash,
+	).Scan(
+		&validation.AccessTokenID,
+		&validation.SessionID,
+		&validation.UserID,
+		&accessExpiresAt,
+		&accessRevokedAt,
+		&sessionExpiresAt,
+		&sessionRevokedAt,
+		&userDisabledAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.AccessTokenValidation{}, nil
+	}
+	if err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("lookup access token: %w", err)
+	}
+
+	validation.ExpiresAt, err = parseTime(accessExpiresAt)
+	if err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("parse access token expiry: %w", err)
+	}
+	sessionExpires, err := parseTime(sessionExpiresAt)
+	if err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("parse token session expiry: %w", err)
+	}
+
+	if accessRevokedAt.Valid || sessionRevokedAt.Valid || userDisabledAt.Valid ||
+		!validation.ExpiresAt.After(now) || !sessionExpires.After(now) {
+		return auth.AccessTokenValidation{}, nil
+	}
+
+	_, err = tx.ExecContext(ctx, `
+UPDATE access_tokens
+SET last_validated_at = ?
+WHERE id = ?`,
+		formatTime(now),
+		validation.AccessTokenID,
+	)
+	if err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("update access token validation time: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return auth.AccessTokenValidation{}, fmt.Errorf("commit validate access token: %w", err)
+	}
+	validation.Active = true
+	return validation, nil
+}
+
 type refreshSession struct {
 	id         string
 	userID     string

@@ -19,6 +19,7 @@ The draft first auth milestone focuses on:
 - local user and GitHub account records
 - local access and refresh token issuance
 - hashed refresh-token storage and rotation
+- opaque access-token validation through the auth service boundary
 - keeping the service standard-library shaped and dependency-light
 
 `go-auth` does not manage passwords, implement OAuth provider behavior,

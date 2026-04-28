@@ -7,7 +7,8 @@ command, runtime auth configuration, HTTP server wiring, `GET /healthz`,
 GitHub OAuth start and callback routes, SQLite schema migrations, encrypted
 PKCE verifier storage, local user/account upsert, and browser credential
 cookie issuance. Refresh-token rotation, replay revocation, and browser logout
-are implemented. Access-token validation remains a future slice governed by the
+are implemented. Opaque access-token validation exists as an in-process auth
+service boundary. HTTP introspection remains a future slice governed by the
 specs and design docs.
 
 ## Toolchain
