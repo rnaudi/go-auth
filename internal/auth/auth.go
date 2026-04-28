@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,9 @@ const (
 	GitHubUserURL  = "https://api.github.com/user"
 	GitHubScope    = "read:user"
 
+	RevocationReasonExplicit      = "explicit_revoke"
+	RevocationReasonRefreshReplay = "refresh_replay"
+
 	providerGitHub = "github"
 )
 
@@ -41,6 +45,9 @@ var (
 	ErrOAuthFlowNotFound = errors.New("oauth flow not found")
 	ErrOAuthFlowConsumed = errors.New("oauth flow consumed")
 	ErrOAuthFlowExpired  = errors.New("oauth flow expired")
+
+	ErrRefreshTokenInvalid = errors.New("refresh token invalid")
+	ErrRefreshTokenReplay  = errors.New("refresh token replay")
 )
 
 // A Store persists OAuth and token-session state.
@@ -48,6 +55,8 @@ type Store interface {
 	CreateOAuthFlow(context.Context, OAuthFlow) error
 	ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (OAuthFlow, error)
 	CreateLoginSession(context.Context, LoginSession) (LoginSessionResult, error)
+	RotateRefreshToken(context.Context, RefreshRotation) (RefreshRotationResult, error)
+	RevokeRefreshToken(context.Context, RefreshRevocation) error
 }
 
 // Config contains auth runtime settings.
@@ -130,6 +139,35 @@ type LoginSessionResult struct {
 	UserID        string
 	SessionID     string
 	AccessTokenID string
+}
+
+// RefreshRotation contains the durable state transition for a refresh request.
+type RefreshRotation struct {
+	RefreshTokenHash     []byte
+	CSRFTokenHash        []byte
+	NextRefreshTokenHash []byte
+	AccessTokenHash      []byte
+
+	AccessTokenID    string
+	Now              time.Time
+	AccessTokenUntil time.Time
+}
+
+// RefreshRotationResult identifies the rotated session.
+type RefreshRotationResult struct {
+	UserID           string
+	SessionID        string
+	AccessTokenID    string
+	AccessTokenUntil time.Time
+	RefreshUntil     time.Time
+}
+
+// RefreshRevocation contains the durable state transition for logout.
+type RefreshRevocation struct {
+	RefreshTokenHash []byte
+	CSRFTokenHash    []byte
+	Now              time.Time
+	Reason           string
 }
 
 type githubClient struct {
@@ -337,8 +375,82 @@ func (s *Service) HandleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.setLoginCookies(w, accessToken, refreshToken, csrfToken, now)
+	s.setLoginCookies(w, accessToken, refreshToken, csrfToken, session.AccessTokenUntil, session.RefreshUntil, now)
 	redirect(w, flow.RedirectTarget)
+}
+
+// HandleTokenRefresh rotates the current browser refresh token.
+func (s *Service) HandleTokenRefresh(w http.ResponseWriter, r *http.Request) {
+	refreshToken, ok := cookieValue(r, RefreshCookieName)
+	if !ok || !strings.HasPrefix(refreshToken, "grt_") {
+		writeSafeError(w, http.StatusUnauthorized)
+		return
+	}
+	csrfToken, ok := validCSRFProof(r)
+	if !ok {
+		writeSafeError(w, http.StatusForbidden)
+		return
+	}
+
+	accessToken, nextRefreshToken, err := issueAccessRefreshSecrets()
+	if err != nil {
+		writeSafeError(w, http.StatusInternalServerError)
+		return
+	}
+	accessTokenID, err := randomID("atk")
+	if err != nil {
+		writeSafeError(w, http.StatusInternalServerError)
+		return
+	}
+
+	now := s.now()
+	result, err := s.store.RotateRefreshToken(r.Context(), RefreshRotation{
+		RefreshTokenHash:     HashSecret(refreshToken),
+		CSRFTokenHash:        HashSecret(csrfToken),
+		NextRefreshTokenHash: HashSecret(nextRefreshToken),
+		AccessTokenHash:      HashSecret(accessToken),
+		AccessTokenID:        accessTokenID,
+		Now:                  now,
+		AccessTokenUntil:     now.Add(s.accessTokenTTL),
+	})
+	if err != nil {
+		if errors.Is(err, ErrRefreshTokenInvalid) || errors.Is(err, ErrRefreshTokenReplay) {
+			s.clearLoginCookies(w)
+			writeSafeError(w, http.StatusUnauthorized)
+			return
+		}
+		writeSafeError(w, http.StatusInternalServerError)
+		return
+	}
+
+	s.setLoginCookies(w, accessToken, nextRefreshToken, csrfToken, result.AccessTokenUntil, result.RefreshUntil, now)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// HandleTokenRevoke revokes the current browser token session.
+func (s *Service) HandleTokenRevoke(w http.ResponseWriter, r *http.Request) {
+	refreshToken, ok := cookieValue(r, RefreshCookieName)
+	if ok {
+		csrfToken, valid := validCSRFProof(r)
+		if !valid {
+			writeSafeError(w, http.StatusForbidden)
+			return
+		}
+
+		err := s.store.RevokeRefreshToken(r.Context(), RefreshRevocation{
+			RefreshTokenHash: HashSecret(refreshToken),
+			CSRFTokenHash:    HashSecret(csrfToken),
+			Now:              s.now(),
+			Reason:           RevocationReasonExplicit,
+		})
+		if err != nil && !errors.Is(err, ErrRefreshTokenInvalid) {
+			writeSafeError(w, http.StatusInternalServerError)
+			return
+		}
+	}
+
+	s.clearLoginCookies(w)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) callbackURL() string {
@@ -369,7 +481,7 @@ func (s *Service) open(secret []byte) ([]byte, error) {
 	return plaintext, nil
 }
 
-func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshToken, csrfToken string, now time.Time) {
+func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshToken, csrfToken string, accessUntil, refreshUntil, now time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     AccessCookieName,
 		Value:    accessToken,
@@ -377,8 +489,8 @@ func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshTok
 		HttpOnly: true,
 		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  now.Add(s.accessTokenTTL),
-		MaxAge:   int(s.accessTokenTTL.Seconds()),
+		Expires:  accessUntil,
+		MaxAge:   cookieMaxAge(now, accessUntil),
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     RefreshCookieName,
@@ -387,19 +499,45 @@ func (s *Service) setLoginCookies(w http.ResponseWriter, accessToken, refreshTok
 		HttpOnly: true,
 		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  now.Add(s.refreshTokenTTL),
-		MaxAge:   int(s.refreshTokenTTL.Seconds()),
+		Expires:  refreshUntil,
+		MaxAge:   cookieMaxAge(now, refreshUntil),
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     CSRFCookieName,
 		Value:    csrfToken,
-		Path:     "/oauth/token",
+		Path:     "/",
 		HttpOnly: false,
 		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  now.Add(s.refreshTokenTTL),
-		MaxAge:   int(s.refreshTokenTTL.Seconds()),
+		Expires:  refreshUntil,
+		MaxAge:   cookieMaxAge(now, refreshUntil),
 	})
+}
+
+func (s *Service) clearLoginCookies(w http.ResponseWriter) {
+	for _, cookie := range []http.Cookie{
+		{Name: AccessCookieName, Path: "/", HttpOnly: true},
+		{Name: RefreshCookieName, Path: "/oauth/token", HttpOnly: true},
+		{Name: CSRFCookieName, Path: "/"},
+	} {
+		cookie.Value = ""
+		cookie.Secure = s.cookieSecure
+		cookie.SameSite = http.SameSiteLaxMode
+		cookie.Expires = time.Unix(0, 0).UTC()
+		cookie.MaxAge = -1
+		http.SetCookie(w, &cookie)
+	}
+}
+
+func cookieMaxAge(now, expires time.Time) int {
+	if !expires.After(now) {
+		return -1
+	}
+	d := expires.Sub(now)
+	if d < time.Second {
+		return 1
+	}
+	return int(d.Seconds())
 }
 
 func (g githubClient) authorizeURL(callbackURL, state, challenge string) string {
@@ -512,6 +650,18 @@ func issueBrowserSecrets() (accessToken, refreshToken, csrfToken string, err err
 	return "gat_" + accessToken, "grt_" + refreshToken, "csrf_" + csrfToken, nil
 }
 
+func issueAccessRefreshSecrets() (accessToken, refreshToken string, err error) {
+	accessToken, err = randomValue(32)
+	if err != nil {
+		return "", "", err
+	}
+	refreshToken, err = randomValue(32)
+	if err != nil {
+		return "", "", err
+	}
+	return "gat_" + accessToken, "grt_" + refreshToken, nil
+}
+
 func newLoginIDs() (userID, accountID, sessionID, accessTokenID string, err error) {
 	userID, err = randomID("usr")
 	if err != nil {
@@ -554,6 +704,26 @@ func HashSecret(value string) []byte {
 	out := make([]byte, sha256.Size)
 	copy(out, sum[:])
 	return out
+}
+
+func validCSRFProof(r *http.Request) (string, bool) {
+	csrfToken, ok := cookieValue(r, CSRFCookieName)
+	if !ok || !strings.HasPrefix(csrfToken, "csrf_") {
+		return "", false
+	}
+	header := r.Header.Get(CSRFHeaderName)
+	if header == "" || subtle.ConstantTimeCompare([]byte(csrfToken), []byte(header)) != 1 {
+		return "", false
+	}
+	return csrfToken, true
+}
+
+func cookieValue(r *http.Request, name string) (string, bool) {
+	cookie, err := r.Cookie(name)
+	if err != nil || cookie.Value == "" {
+		return "", false
+	}
+	return cookie.Value, true
 }
 
 func codeChallenge(verifier string) string {

@@ -32,8 +32,7 @@ Use these runtime defaults and contracts for the MVP:
 - Credential cookies:
   - `go_auth_access`, path `/`, `HttpOnly`, `SameSite=Lax`
   - `go_auth_refresh`, path `/oauth/token`, `HttpOnly`, `SameSite=Lax`
-  - `go_auth_csrf`, path `/oauth/token`, readable by browser code,
-    `SameSite=Lax`
+  - `go_auth_csrf`, path `/`, readable by browser code, `SameSite=Lax`
 - Cookie `Secure` defaults to enabled and can be disabled only through explicit
   local configuration.
 - Refresh and revoke CSRF: require the `go_auth_csrf` cookie value to be echoed
@@ -53,6 +52,8 @@ verifier material while staying inside the Go standard library.
 The cookie contract follows `docs/spec/04-session-and-token-delivery.md`.
 Credential cookies are HTTP-only. The CSRF cookie is deliberately readable so
 browser code can echo it in a header without exposing the bearer credentials.
+Its path is `/` so application code outside `/oauth/token` can read it; the
+refresh bearer cookie remains path-scoped to the token endpoints.
 
 Deferring introspection keeps the first implementation slice focused on the
 browser OAuth login path while preserving the opaque database-backed token

@@ -39,10 +39,11 @@ The product behavior is described across these specs:
 
 The repository has an initial GitHub OAuth start and callback implementation.
 A Go module, `go-auth` command, `GET /healthz`, OAuth routes, SQLite
-persistence, and HTTP integration tests now exist. Refresh, revoke, and
-access-token validation remain to be implemented. Future auth implementation
-must follow the standard-library quality bar: direct Go, minimal dependencies,
-standard-library tests, and explicit auth protocol steps.
+persistence, refresh-token rotation, current-session revoke, and HTTP
+integration tests now exist. Access-token validation remains to be implemented.
+Future auth implementation must follow the standard-library quality bar: direct
+Go, minimal dependencies, standard-library tests, and explicit auth protocol
+steps.
 
 GitHub's OAuth App web flow documents PKCE parameters for OAuth Apps, including
 S256 `code_challenge` values and `code_verifier` token exchange parameters. The
@@ -333,11 +334,6 @@ handler tests only when they preserve the real storage contract being tested.
 
 ## Open Questions
 
-- What are the default and maximum access-token TTLs?
-- What is the refresh-token family TTL?
-- How should PKCE verifier material be protected between start and callback?
-- What exact CSRF construction should protect refresh and revoke?
-- What final cookie names and paths should the service use?
 - Does spec 02 need access-token introspection in the first implementation
   slice, and if so how are first-party services authenticated?
 - Should the live GitHub smoke check be a runbook only, or an opt-in Go test

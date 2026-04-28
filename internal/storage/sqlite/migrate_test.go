@@ -36,6 +36,7 @@ ORDER BY name`)
 		"access_tokens",
 		"oauth_accounts",
 		"oauth_flows",
+		"refresh_tokens",
 		"schema_migrations",
 		"token_sessions",
 		"users",

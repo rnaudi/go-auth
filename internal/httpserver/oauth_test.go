@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnaudi/go-auth/internal/auth"
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
@@ -152,6 +153,214 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	}
 }
 
+func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	refreshRes := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, login.csrf.Value)
+	defer refreshRes.Body.Close()
+	if got, want := refreshRes.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("refresh status = %d, want %d", got, want)
+	}
+
+	nextAccess := requiredCookie(t, refreshRes.Cookies(), auth.AccessCookieName)
+	nextRefresh := requiredCookie(t, refreshRes.Cookies(), auth.RefreshCookieName)
+	nextCSRF := requiredCookie(t, refreshRes.Cookies(), auth.CSRFCookieName)
+	assertCredentialCookie(t, nextAccess, "/", "gat_")
+	assertCredentialCookie(t, nextRefresh, "/oauth/token", "grt_")
+	assertCSRFCookie(t, nextCSRF)
+	if nextAccess.Value == login.access.Value {
+		t.Fatal("refresh returned the previous access token")
+	}
+	if nextRefresh.Value == login.refresh.Value {
+		t.Fatal("refresh returned the previous refresh token")
+	}
+	body, err := io.ReadAll(refreshRes.Body)
+	if err != nil {
+		t.Fatalf("read refresh body: %v", err)
+	}
+	assertDoesNotContainTokenPrefix(t, string(body))
+	assertSessionState(t, env.dbPath, 2, "", 2, 2)
+
+	replayRes := env.postToken(t, "/oauth/token/refresh", login.refresh, nextCSRF, nextCSRF.Value)
+	defer replayRes.Body.Close()
+	if got, want := replayRes.StatusCode, http.StatusUnauthorized; got != want {
+		t.Fatalf("replay status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 2, auth.RevocationReasonRefreshReplay, 2, 2)
+
+	afterReplayRes := env.postToken(t, "/oauth/token/refresh", nextRefresh, nextCSRF, nextCSRF.Value)
+	defer afterReplayRes.Body.Close()
+	if got, want := afterReplayRes.StatusCode, http.StatusUnauthorized; got != want {
+		t.Fatalf("refresh after replay status = %d, want %d", got, want)
+	}
+}
+
+func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	res := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, "wrong-csrf")
+	defer res.Body.Close()
+	if got, want := res.StatusCode, http.StatusForbidden; got != want {
+		t.Fatalf("refresh status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 1, "", 1, 1)
+}
+
+func TestOAuthTokenRevokeClearsCookiesAndStopsRefresh(t *testing.T) {
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	revokeRes := env.postToken(t, "/oauth/token/revoke", login.refresh, login.csrf, login.csrf.Value)
+	defer revokeRes.Body.Close()
+	if got, want := revokeRes.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("revoke status = %d, want %d", got, want)
+	}
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.AccessCookieName), "/")
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.RefreshCookieName), "/oauth/token")
+	assertClearedCookie(t, requiredCookie(t, revokeRes.Cookies(), auth.CSRFCookieName), "/")
+	assertSessionState(t, env.dbPath, 1, auth.RevocationReasonExplicit, 1, 1)
+
+	refreshRes := env.postToken(t, "/oauth/token/refresh", login.refresh, login.csrf, login.csrf.Value)
+	defer refreshRes.Body.Close()
+	if got, want := refreshRes.StatusCode, http.StatusUnauthorized; got != want {
+		t.Fatalf("refresh after revoke status = %d, want %d", got, want)
+	}
+}
+
+type oauthTestEnv struct {
+	server *httptest.Server
+	client *http.Client
+	dbPath string
+
+	provider *fakeGitHub
+}
+
+type loginCookies struct {
+	access  *http.Cookie
+	refresh *http.Cookie
+	csrf    *http.Cookie
+}
+
+func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
+	t.Helper()
+
+	provider := newFakeGitHub(t)
+	t.Cleanup(provider.Close)
+
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	store, err := sqlite.Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	if err := store.Migrate(context.Background()); err != nil {
+		store.Close()
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	})
+
+	service, err := auth.New(auth.Config{
+		Store:              store,
+		PublicOrigin:       "https://auth.example.test",
+		EncryptionKey:      []byte("0123456789abcdef0123456789abcdef"),
+		CookieSecure:       false,
+		GitHubClientID:     "test-client-id",
+		GitHubClientSecret: "test-client-secret",
+		GitHubAuthURL:      provider.URL + "/login/oauth/authorize",
+		GitHubTokenURL:     provider.URL + "/login/oauth/access_token",
+		GitHubUserURL:      provider.URL + "/user",
+		HTTPClient:         provider.Client(),
+	})
+	if err != nil {
+		t.Fatalf("auth.New() error = %v", err)
+	}
+
+	server := httptest.NewServer(New(Config{Auth: service}))
+	t.Cleanup(server.Close)
+
+	client := server.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &oauthTestEnv{
+		server:   server,
+		client:   client,
+		dbPath:   path,
+		provider: provider,
+	}
+}
+
+func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
+	t.Helper()
+
+	start := e.server.URL + "/oauth/github/start?redirect_uri=" + url.QueryEscape(redirectTarget)
+	startRes, err := e.client.Get(start)
+	if err != nil {
+		t.Fatalf("GET start error = %v", err)
+	}
+	defer startRes.Body.Close()
+	if got, want := startRes.StatusCode, http.StatusFound; got != want {
+		t.Fatalf("start status = %d, want %d", got, want)
+	}
+
+	authURL, err := url.Parse(startRes.Header.Get("Location"))
+	if err != nil {
+		t.Fatalf("parse authorization redirect: %v", err)
+	}
+	query := authURL.Query()
+	state := query.Get("state")
+	if state == "" {
+		t.Fatal("authorization redirect state is empty")
+	}
+	e.provider.challenge = query.Get("code_challenge")
+	e.provider.redirectURI = query.Get("redirect_uri")
+
+	callback := e.server.URL + "/oauth/github/callback?code=test-code&state=" + url.QueryEscape(state)
+	callbackRes, err := e.client.Get(callback)
+	if err != nil {
+		t.Fatalf("GET callback error = %v", err)
+	}
+	defer callbackRes.Body.Close()
+	if got, want := callbackRes.StatusCode, http.StatusFound; got != want {
+		t.Fatalf("callback status = %d, want %d", got, want)
+	}
+
+	return loginCookies{
+		access:  requiredCookie(t, callbackRes.Cookies(), auth.AccessCookieName),
+		refresh: requiredCookie(t, callbackRes.Cookies(), auth.RefreshCookieName),
+		csrf:    requiredCookie(t, callbackRes.Cookies(), auth.CSRFCookieName),
+	}
+}
+
+func (e *oauthTestEnv) postToken(t *testing.T, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodPost, e.server.URL+path, nil)
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+	if refresh != nil {
+		req.AddCookie(refresh)
+	}
+	if csrf != nil {
+		req.AddCookie(csrf)
+	}
+	if csrfHeader != "" {
+		req.Header.Set(auth.CSRFHeaderName, csrfHeader)
+	}
+
+	res, err := e.client.Do(req)
+	if err != nil {
+		t.Fatalf("POST %s error = %v", path, err)
+	}
+	return res
+}
+
 type fakeGitHub struct {
 	*httptest.Server
 
@@ -274,8 +483,22 @@ func assertCSRFCookie(t *testing.T, cookie *http.Cookie) {
 	if cookie.HttpOnly {
 		t.Fatal("csrf cookie HttpOnly = true, want false")
 	}
-	if got, want := cookie.Path, "/oauth/token"; got != want {
+	if got, want := cookie.Path, "/"; got != want {
 		t.Fatalf("csrf cookie path = %q, want %q", got, want)
+	}
+}
+
+func assertClearedCookie(t *testing.T, cookie *http.Cookie, path string) {
+	t.Helper()
+
+	if cookie.Value != "" {
+		t.Fatalf("cookie %q value = %q, want empty", cookie.Name, cookie.Value)
+	}
+	if got, want := cookie.Path, path; got != want {
+		t.Fatalf("cookie %q path = %q, want %q", cookie.Name, got, want)
+	}
+	if cookie.Expires.After(time.Unix(1, 0)) {
+		t.Fatalf("cookie %q expires = %v, want expired", cookie.Name, cookie.Expires)
 	}
 }
 
@@ -298,7 +521,7 @@ func assertAuthRows(t *testing.T, path, refreshToken string) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"users", "oauth_accounts", "oauth_flows", "token_sessions", "access_tokens"} {
+	for _, table := range []string{"users", "oauth_accounts", "oauth_flows", "token_sessions", "access_tokens", "refresh_tokens"} {
 		if got, want := countRows(t, db, table), 1; got != want {
 			t.Fatalf("%s rows = %d, want %d", table, got, want)
 		}
@@ -324,6 +547,50 @@ func assertAuthRows(t *testing.T, path, refreshToken string) {
 	}
 }
 
+func assertSessionState(t *testing.T, path string, generation int, reason string, accessTokens, refreshTokens int) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("open sqlite reader: %v", err)
+	}
+	defer db.Close()
+
+	var gotGeneration int
+	var revokedAt sql.NullString
+	var gotReason sql.NullString
+	if err := db.QueryRow(`
+SELECT refresh_generation, revoked_at, revocation_reason
+FROM token_sessions`).Scan(&gotGeneration, &revokedAt, &gotReason); err != nil {
+		t.Fatalf("query token session state: %v", err)
+	}
+	if gotGeneration != generation {
+		t.Fatalf("refresh_generation = %d, want %d", gotGeneration, generation)
+	}
+	if reason == "" {
+		if revokedAt.Valid {
+			t.Fatalf("revoked_at = %q, want null", revokedAt.String)
+		}
+		if gotReason.Valid {
+			t.Fatalf("revocation_reason = %q, want null", gotReason.String)
+		}
+	} else {
+		if !revokedAt.Valid {
+			t.Fatal("revoked_at is null")
+		}
+		if got := gotReason.String; got != reason {
+			t.Fatalf("revocation_reason = %q, want %q", got, reason)
+		}
+	}
+
+	if got, want := countRows(t, db, "access_tokens"), accessTokens; got != want {
+		t.Fatalf("access_tokens rows = %d, want %d", got, want)
+	}
+	if got, want := countRows(t, db, "refresh_tokens"), refreshTokens; got != want {
+		t.Fatalf("refresh_tokens rows = %d, want %d", got, want)
+	}
+}
+
 func countRows(t *testing.T, db *sql.DB, table string) int {
 	t.Helper()
 
@@ -333,6 +600,7 @@ func countRows(t *testing.T, db *sql.DB, table string) int {
 		"oauth_flows":    `SELECT count(*) FROM oauth_flows`,
 		"token_sessions": `SELECT count(*) FROM token_sessions`,
 		"access_tokens":  `SELECT count(*) FROM access_tokens`,
+		"refresh_tokens": `SELECT count(*) FROM refresh_tokens`,
 	}[table]
 	if query == "" {
 		t.Fatalf("unsupported table %q", table)

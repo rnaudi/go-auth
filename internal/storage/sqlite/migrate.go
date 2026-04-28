@@ -94,6 +94,38 @@ ALTER TABLE token_sessions
 ADD COLUMN csrf_token_hash BLOB NOT NULL DEFAULT X'';
 `,
 	},
+	{
+		version: 3,
+		name:    "refresh token generations",
+		sql: `
+CREATE TABLE refresh_tokens (
+	session_id TEXT NOT NULL REFERENCES token_sessions(id) ON DELETE CASCADE,
+	generation INTEGER NOT NULL CHECK(generation >= 1),
+	token_hash BLOB NOT NULL UNIQUE,
+	issued_at TEXT NOT NULL,
+	expires_at TEXT NOT NULL,
+	used_at TEXT,
+	PRIMARY KEY(session_id, generation)
+);
+
+CREATE INDEX refresh_tokens_session_id_idx ON refresh_tokens(session_id);
+
+INSERT INTO refresh_tokens (
+	session_id,
+	generation,
+	token_hash,
+	issued_at,
+	expires_at
+)
+SELECT
+	id,
+	refresh_generation,
+	current_refresh_token_hash,
+	created_at,
+	expires_at
+FROM token_sessions;
+`,
+	},
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

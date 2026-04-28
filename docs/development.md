@@ -6,8 +6,9 @@ Current state: the first GitHub OAuth slice exists. It provides a `go-auth`
 command, runtime auth configuration, HTTP server wiring, `GET /healthz`,
 GitHub OAuth start and callback routes, SQLite schema migrations, encrypted
 PKCE verifier storage, local user/account upsert, and browser credential
-cookie issuance. Refresh, revoke, and access-token validation remain future
-slices governed by the specs and design docs.
+cookie issuance. Refresh-token rotation, replay revocation, and browser logout
+are implemented. Access-token validation remains a future slice governed by the
+specs and design docs.
 
 ## Toolchain
 

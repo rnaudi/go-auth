@@ -7,6 +7,8 @@ The implemented surface is intentionally small:
 - `GET /healthz`
 - `GET /oauth/github/start`
 - `GET /oauth/github/callback`
+- `POST /oauth/token/refresh`
+- `POST /oauth/token/revoke`
 - a thin `go-auth` command
 - standard-library HTTP integration tests with a fake GitHub provider
 - SQLite schema migrations through `database/sql` and `go-sqlite3`
@@ -42,11 +44,6 @@ Implemented endpoints:
 GET  /healthz
 GET  /oauth/github/start
 GET  /oauth/github/callback
-```
-
-Planned endpoints:
-
-```text
 POST /oauth/token/refresh
 POST /oauth/token/revoke
 ```

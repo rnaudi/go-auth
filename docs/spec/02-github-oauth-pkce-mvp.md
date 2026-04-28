@@ -160,7 +160,9 @@ Current condition:
 - the callback creates local user/account rows, token-session rows, and
   credential cookies
 - SQLite is the accepted database engine
-- refresh, revoke, and access-token validation are not implemented yet
+- refresh-token rotation, replay revocation, and current-session revoke are
+  implemented
+- access-token validation is not implemented yet
 - quality guidance requires standard-library-first Go and
   standard-library-only tests by default
 
@@ -524,9 +526,6 @@ Detailed validation mechanics belong in implementation design.
 
 - Should the MVP require GitHub verified email?
 - Should the MVP restrict login by GitHub organization or team?
-- What are the exact access-token and refresh-token TTLs?
-- How should the service protect the PKCE verifier between login start and
-  callback?
 - Does the MVP need an introspection endpoint for first-party services?
 - What should the post-login success and failure redirects be?
 

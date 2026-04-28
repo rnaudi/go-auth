@@ -483,14 +483,10 @@ Test boundaries:
 
 ## Open Questions
 
-- What exact access-token TTL should the MVP use?
-- What exact refresh-token family TTL should the MVP use?
 - Should the MVP expose an operator-only endpoint for revoking all sessions for
   a user, or defer that to a later account-protection spec?
 - Should safe suspicious events include coarse IP address or user-agent
   metadata, and what retention rules apply if they do?
-- Which SQLite transaction pattern will enforce the atomic single-winner
-  rotation contract?
 - Should a later browser-focused spec add a short idempotency window for
   duplicate refresh requests from the same client?
 

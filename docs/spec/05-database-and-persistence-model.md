@@ -133,12 +133,13 @@ bearer values.
 
 ## Conceptual Model
 
-The MVP has four primary persistent entities:
+The MVP has five primary persistent entities:
 
 - `users`: local person identity known to `go-auth`
 - `oauth_accounts`: provider account links, initially GitHub only
 - `oauth_flows`: in-progress OAuth authorization attempts
 - `token_sessions`: server-side refresh-token session state
+- `refresh_tokens`: refresh-token generation history for replay detection
 
 The model may include audit-ish metadata on these rows, such as creation,
 update, use, expiry, and revocation timestamps. It should not start with a
@@ -281,6 +282,7 @@ Fields:
 - `user_id`: local user ID
 - `current_refresh_token_hash`: hash of the only currently valid refresh token
 - `refresh_generation`: monotonic generation number for rotation
+- `csrf_token_hash`: hash of the browser CSRF proof value for token endpoints
 - `created_at`: session creation time
 - `last_used_at`: nullable timestamp for last successful refresh
 - `expires_at`: session expiry time
@@ -294,6 +296,7 @@ Constraints:
 - `id` is the primary key
 - `user_id` references `users.id`
 - `current_refresh_token_hash` is required while the session is active
+- `csrf_token_hash` is required while token endpoints use browser cookies
 - `expires_at` is required
 - `refresh_generation` is required
 - active sessions have `revoked_at` unset and `expires_at` in the future
@@ -313,10 +316,41 @@ Rules:
 - Refresh rotation updates `current_refresh_token_hash`,
   `refresh_generation`, `last_used_at`, and `rotated_at` in one transaction.
 - A presented token that matches no active current hash is rejected without
-  exposing whether it was expired, revoked, rotated, or malformed.
-- Reuse of a rotated refresh token is suspicious and revokes the affected token
-  family, as specified in
+  exposing whether it was unknown, expired, revoked, rotated, or malformed.
+- Reuse of a known rotated refresh token is suspicious and revokes the affected
+  token family, as specified in
   `docs/spec/06-refresh-token-rotation-and-replay.md`.
+
+### `refresh_tokens`
+
+`refresh_tokens` stores refresh-token generation history for one token session.
+It exists so the service can distinguish an unknown refresh token from reuse of
+a token that once belonged to the family without storing plaintext tokens.
+
+Fields:
+
+- `session_id`: token-session ID
+- `generation`: refresh-token generation number
+- `token_hash`: hash of the refresh token value for that generation
+- `issued_at`: generation creation time
+- `expires_at`: generation expiry time, no later than the token-session expiry
+- `used_at`: nullable timestamp set when the generation is rotated away
+
+Constraints:
+
+- `session_id` references `token_sessions.id`
+- `generation` is required and monotonic within a session
+- `(session_id, generation)` is unique
+- `token_hash` is required and unique
+- plaintext refresh token values are never stored
+
+Rules:
+
+- Login creates generation 1.
+- A successful refresh marks the current generation used and inserts the next
+  generation in the same transaction that updates `token_sessions`.
+- Replay handling uses the generation history to identify and revoke the
+  affected family without exposing token existence to the client.
 
 ## Transactions
 
@@ -467,8 +501,8 @@ Test constraints:
 
 ## Acceptance Criteria
 
-- A future implementation can create the four MVP entities:
-  `users`, `oauth_accounts`, `oauth_flows`, and `token_sessions`.
+- A future implementation can create the five MVP entities: `users`,
+  `oauth_accounts`, `oauth_flows`, `token_sessions`, and `refresh_tokens`.
 - Storage constraints prevent duplicate GitHub account links.
 - OAuth flow rows are short-lived and single-use.
 - Token-session rows support hashed refresh-token lookup, rotation, expiry, and
@@ -482,7 +516,6 @@ Test constraints:
 
 ## Open Questions
 
-- What exact access-token and refresh-token TTLs should the MVP use?
 - Should user email be required, optional, or verified through a GitHub emails
   endpoint?
 - Should one local user be allowed to link more than one GitHub account later?

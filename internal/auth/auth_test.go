@@ -71,3 +71,11 @@ func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (O
 func (testStore) CreateLoginSession(context.Context, LoginSession) (LoginSessionResult, error) {
 	return LoginSessionResult{}, errors.New("not implemented")
 }
+
+func (testStore) RotateRefreshToken(context.Context, RefreshRotation) (RefreshRotationResult, error) {
+	return RefreshRotationResult{}, errors.New("not implemented")
+}
+
+func (testStore) RevokeRefreshToken(context.Context, RefreshRevocation) error {
+	return errors.New("not implemented")
+}

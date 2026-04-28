@@ -19,6 +19,8 @@ func New(cfg Config) http.Handler {
 	if cfg.Auth != nil {
 		mux.HandleFunc("GET /oauth/github/start", cfg.Auth.HandleGitHubStart)
 		mux.HandleFunc("GET /oauth/github/callback", cfg.Auth.HandleGitHubCallback)
+		mux.HandleFunc("POST /oauth/token/refresh", cfg.Auth.HandleTokenRefresh)
+		mux.HandleFunc("POST /oauth/token/revoke", cfg.Auth.HandleTokenRevoke)
 	}
 	return mux
 }

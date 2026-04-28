@@ -6,8 +6,8 @@ Current state: the first GitHub OAuth slice exists. It has a command layer,
 runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub OAuth
 start and callback routes, SQLite schema migrations, encrypted PKCE verifier
 storage, local user/account upsert, and browser credential cookie issuance.
-Refresh, revoke, and access-token validation remain specified but not
-implemented.
+Refresh-token rotation, replay revocation, and browser logout are implemented.
+Access-token validation remains specified but not implemented.
 
 ## System Context
 
@@ -44,7 +44,7 @@ boundaries:
 - provider adapter: GitHub only in the MVP
 
 The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
-exist today for the login start and callback path.
+exist today for the login start, callback, refresh, and revoke paths.
 
 ## HTTP Surface
 
@@ -53,9 +53,6 @@ Implemented:
 - `GET /healthz`
 - `GET /oauth/github/start`
 - `GET /oauth/github/callback`
-
-Specified but not implemented:
-
 - `POST /oauth/token/refresh`
 - `POST /oauth/token/revoke`
 
@@ -82,6 +79,19 @@ Implemented GitHub login flow:
 9. the response sets HTTP-only access and refresh cookies and a readable CSRF
    cookie
 
+Implemented token-session flow:
+
+1. refresh requests present the refresh cookie and echo the CSRF cookie through
+   `X-CSRF-Token`
+2. SQLite verifies the current refresh-token hash and CSRF hash in one storage
+   transition
+3. successful refresh marks the previous generation used, stores the next
+   refresh-token hash, increments the generation, and stores a new access-token
+   hash
+4. replay of a rotated refresh token revokes the affected token family
+5. revoke requests mark the current token family revoked and clear browser
+   cookies
+
 ## Major Components
 
 ### Command Layer
@@ -98,12 +108,15 @@ security mode without printing raw secret values.
 
 Implemented responsibility: GitHub OAuth start and callback behavior, PKCE
 verifier protection, local session creation, opaque access-token issuance, and
-browser credential cookie construction.
+browser credential cookie construction. Refresh-token rotation, CSRF proof
+checking, replay handling, and cookie clearing for logout also live behind this
+layer.
 
 ### HTTP Layer
 
 Implemented responsibility: endpoint routing for `GET /healthz`,
-`GET /oauth/github/start`, and `GET /oauth/github/callback`, including status
+`GET /oauth/github/start`, `GET /oauth/github/callback`,
+`POST /oauth/token/refresh`, and `POST /oauth/token/revoke`, including status
 codes and safe error responses.
 
 ## Data Model

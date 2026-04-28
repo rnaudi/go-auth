@@ -70,7 +70,8 @@ Current condition:
 - the repo has a Go service with GitHub OAuth start and callback routes
 - the callback issues HTTP-only access and refresh cookies and a readable CSRF
   cookie
-- refresh and revoke endpoints are not implemented yet
+- refresh and revoke endpoints are implemented with CSRF proof, refresh-token
+  rotation, replay revocation, and cookie clearing
 - `docs/spec/02-github-oauth-pkce-mvp.md` identifies browser token delivery as
   part of the MVP contract
 - `docs/security.md` requires bearer credentials and refresh tokens to stay out
@@ -415,15 +416,6 @@ Costs:
 
 ## Open Questions
 
-- What are the final cookie names, and should they include a `__Host-` prefix
-  when production path and domain rules allow it?
-- Should the access cookie be scoped to `/` or to a narrower protected
-  application path?
-- Should the refresh cookie path be `/oauth/token/refresh` only, or shared with
-  `/oauth/token/revoke` for current-session revocation?
-- What is the exact CSRF construction: server-side session binding, signed
-  double-submit value, or another standard-library implementation?
-- What are the initial access-token and refresh-token TTLs?
 - Does the MVP need a later user-wide session revocation policy beyond the
   token-family replay response in
   `docs/spec/06-refresh-token-rotation-and-replay.md`?
