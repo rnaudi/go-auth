@@ -1,11 +1,11 @@
 ---
 id: 0001
 title: GitHub OAuth PKCE MVP Implementation Plan
-status: proposal
+status: accepted
 authors: ["arnau.diaz"]
 tags: ["auth", "oauth", "pkce", "github", "testing"]
 created: 2026-04-28
-accepted:
+accepted: 2026-04-28
 implemented:
 superseded-by:
 ---
@@ -14,11 +14,10 @@ superseded-by:
 
 ## Status
 
-Proposal.
+Accepted.
 
 This design is an implementation plan for
-`docs/spec/02-github-oauth-pkce-mvp.md`. It does not authorize product code by
-itself.
+`docs/spec/02-github-oauth-pkce-mvp.md`.
 
 ## Summary
 
@@ -38,12 +37,12 @@ The product behavior is described across these specs:
 - `docs/spec/06-refresh-token-rotation-and-replay.md`
 - `docs/spec/07-access-token-format.md`
 
-The repository is still spec-first for auth behavior. A neutral Go module,
-`go-auth` command, `GET /healthz`, and test command now exist. SQLite is the
-accepted database engine. There is no OAuth implementation or token
-implementation. Future auth implementation must follow the standard-library
-quality bar: direct Go, minimal dependencies, standard-library tests, and
-explicit auth protocol steps.
+The repository has an initial GitHub OAuth start and callback implementation.
+A Go module, `go-auth` command, `GET /healthz`, OAuth routes, SQLite
+persistence, and HTTP integration tests now exist. Refresh, revoke, and
+access-token validation remain to be implemented. Future auth implementation
+must follow the standard-library quality bar: direct Go, minimal dependencies,
+standard-library tests, and explicit auth protocol steps.
 
 GitHub's OAuth App web flow documents PKCE parameters for OAuth Apps, including
 S256 `code_challenge` values and `code_verifier` token exchange parameters. The
@@ -271,7 +270,7 @@ Do not defer the fake-GitHub harness or redaction assertions to the end.
 
 ## Blocking Decisions
 
-These decisions must be approved before product code starts:
+These decisions are resolved in `docs/designs/0003-oauth-runtime-decisions.md`:
 
 - PKCE verifier protection between login start and callback
 - default and maximum access-token TTL

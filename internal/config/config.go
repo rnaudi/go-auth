@@ -2,7 +2,10 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -11,18 +14,114 @@ const DefaultAddr = ":8080"
 
 // A Config contains runtime settings safe to pass across package boundaries.
 type Config struct {
-	Addr string
+	Addr               string
+	DatabasePath       string
+	PublicOrigin       string
+	GitHubClientID     string
+	GitHubClientSecret string
+	EncryptionKey      []byte
+	CookieSecure       bool
 }
 
 // Load reads runtime configuration from lookup.
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	addr := DefaultAddr
 	if value, ok := lookup("GO_AUTH_ADDR"); ok {
-		if strings.TrimSpace(value) == "" {
+		value = strings.TrimSpace(value)
+		if value == "" {
 			return Config{}, fmt.Errorf("GO_AUTH_ADDR must not be empty")
 		}
 		addr = value
 	}
 
-	return Config{Addr: addr}, nil
+	dbPath, err := required(lookup, "GO_AUTH_DATABASE_PATH")
+	if err != nil {
+		return Config{}, err
+	}
+	publicOrigin, err := required(lookup, "GO_AUTH_PUBLIC_ORIGIN")
+	if err != nil {
+		return Config{}, err
+	}
+	publicOrigin, err = normalizeOrigin(publicOrigin)
+	if err != nil {
+		return Config{}, err
+	}
+	clientID, err := required(lookup, "GO_AUTH_GITHUB_CLIENT_ID")
+	if err != nil {
+		return Config{}, err
+	}
+	clientSecret, err := required(lookup, "GO_AUTH_GITHUB_CLIENT_SECRET")
+	if err != nil {
+		return Config{}, err
+	}
+	key, err := encryptionKey(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	cookieSecure, err := optionalBool(lookup, "GO_AUTH_COOKIE_SECURE", true)
+	if err != nil {
+		return Config{}, err
+	}
+
+	return Config{
+		Addr:               addr,
+		DatabasePath:       dbPath,
+		PublicOrigin:       publicOrigin,
+		GitHubClientID:     clientID,
+		GitHubClientSecret: clientSecret,
+		EncryptionKey:      key,
+		CookieSecure:       cookieSecure,
+	}, nil
+}
+
+func required(lookup func(string) (string, bool), name string) (string, error) {
+	value, ok := lookup(name)
+	if !ok || strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("%s must be set", name)
+	}
+	return strings.TrimSpace(value), nil
+}
+
+func encryptionKey(lookup func(string) (string, bool)) ([]byte, error) {
+	value, err := required(lookup, "GO_AUTH_ENCRYPTION_KEY")
+	if err != nil {
+		return nil, err
+	}
+	key, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return nil, fmt.Errorf("GO_AUTH_ENCRYPTION_KEY must be base64 encoded")
+	}
+	if len(key) != 32 {
+		return nil, fmt.Errorf("GO_AUTH_ENCRYPTION_KEY must decode to 32 bytes")
+	}
+	out := make([]byte, len(key))
+	copy(out, key)
+	return out, nil
+}
+
+func optionalBool(lookup func(string) (string, bool), name string, fallback bool) (bool, error) {
+	value, ok := lookup(name)
+	if !ok || strings.TrimSpace(value) == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseBool(strings.TrimSpace(value))
+	if err != nil {
+		return false, fmt.Errorf("%s must be a boolean", name)
+	}
+	return parsed, nil
+}
+
+func normalizeOrigin(raw string) (string, error) {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("GO_AUTH_PUBLIC_ORIGIN must be a valid URL")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("GO_AUTH_PUBLIC_ORIGIN must use http or https")
+	}
+	if u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("GO_AUTH_PUBLIC_ORIGIN must include only scheme and host")
+	}
+	return u.String(), nil
 }

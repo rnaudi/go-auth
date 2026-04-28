@@ -67,9 +67,10 @@ Standard condition:
 
 Current condition:
 
-- the repo is spec-first
-- no Go service, routes, token format, database schema, or cookie behavior
-  exists
+- the repo has a Go service with GitHub OAuth start and callback routes
+- the callback issues HTTP-only access and refresh cookies and a readable CSRF
+  cookie
+- refresh and revoke endpoints are not implemented yet
 - `docs/spec/02-github-oauth-pkce-mvp.md` identifies browser token delivery as
   part of the MVP contract
 - `docs/security.md` requires bearer credentials and refresh tokens to stay out

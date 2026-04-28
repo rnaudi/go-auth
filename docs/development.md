@@ -2,11 +2,12 @@
 
 This project is `go-auth`, an early Go authentication product.
 
-Current state: the first neutral Go slice exists. It provides a `go-auth`
-command, runtime address configuration, HTTP server wiring, `GET /healthz`, and
-SQLite schema migrations. OAuth, tokens, cookies, and GitHub integration are
-still governed by the specs and design docs and should not be implemented
-before their blocking decisions are approved.
+Current state: the first GitHub OAuth slice exists. It provides a `go-auth`
+command, runtime auth configuration, HTTP server wiring, `GET /healthz`,
+GitHub OAuth start and callback routes, SQLite schema migrations, encrypted
+PKCE verifier storage, local user/account upsert, and browser credential
+cookie issuance. Refresh, revoke, and access-token validation remain future
+slices governed by the specs and design docs.
 
 ## Toolchain
 
@@ -65,7 +66,15 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 ## Run Locally
 
 ```bash
-GO_AUTH_ADDR=:8080 go run ./cmd/go-auth
+mkdir -p .local
+GO_AUTH_ADDR=:8080 \
+GO_AUTH_DATABASE_PATH=.local/go-auth.db \
+GO_AUTH_PUBLIC_ORIGIN=http://localhost:8080 \
+GO_AUTH_GITHUB_CLIENT_ID=<github-oauth-client-id> \
+GO_AUTH_GITHUB_CLIENT_SECRET=<github-oauth-client-secret> \
+GO_AUTH_ENCRYPTION_KEY=<base64-32-byte-key> \
+GO_AUTH_COOKIE_SECURE=false \
+go run -mod=vendor -tags libsqlite3 ./cmd/go-auth
 ```
 
 Then call:
@@ -74,7 +83,16 @@ Then call:
 curl -i http://localhost:8080/healthz
 ```
 
-Only `GET /healthz` is implemented. Auth routes remain spec and design work.
+Start browser login with:
+
+```bash
+curl -i "http://localhost:8080/oauth/github/start?redirect_uri=/"
+```
+
+Use a real GitHub OAuth app for local manual login. Normal tests use a local
+fake GitHub provider and do not require real credentials. Generate local
+encryption key material outside the repository and keep the value out of docs,
+shell history, and commits.
 
 ## Mechanical Quality Gate
 
@@ -111,12 +129,11 @@ could not run.
 
 See `docs/testing.md` for the intended testing style.
 
-Project-specific expectations before auth implementation:
+Project-specific expectations for auth implementation:
 
 - tests must be designed from the approved spec
 - tests must not require real secrets, production data, or external services
-- auth behavior should be covered through package or handler boundaries once
-  those boundaries are approved
+- auth behavior should be covered through package or handler boundaries
 - every change that affects public behavior should trace back to a spec update
 
 ## Coding Conventions
@@ -128,18 +145,19 @@ them. Package boundaries should follow the approved spec and any approved ADR.
 
 ## Environment
 
-Auth runtime environment variables are not finalized yet.
-
-Specs may name proposed secret variables, but no production or local secret
-values belong in this repository.
-
-Current non-secret variables:
+Current runtime variables:
 
 - `GO_AUTH_ADDR`: optional HTTP listen address, default `:8080`
+- `GO_AUTH_DATABASE_PATH`: SQLite database path
+- `GO_AUTH_PUBLIC_ORIGIN`: public service origin, scheme and host only
+- `GO_AUTH_GITHUB_CLIENT_ID`: GitHub OAuth app client ID
+- `GO_AUTH_GITHUB_CLIENT_SECRET`: GitHub OAuth app client secret
+- `GO_AUTH_ENCRYPTION_KEY`: base64-encoded 32-byte key for protected OAuth
+  flow material
+- `GO_AUTH_COOKIE_SECURE`: optional boolean, default `true`; set `false` only
+  for local HTTP development
 
-Persistence runtime configuration is not wired into service startup yet.
-SQLite is available through `internal/storage/sqlite` for implementation and
-tests.
+Do not commit real values for any secret variable.
 
 ## Workflow
 

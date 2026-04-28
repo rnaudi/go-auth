@@ -8,7 +8,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	server := httptest.NewServer(New())
+	server := httptest.NewServer(New(Config{}))
 	t.Cleanup(server.Close)
 
 	res, err := server.Client().Get(server.URL + "/healthz")

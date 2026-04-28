@@ -58,12 +58,43 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 
 	var count int
-	err := store.db.QueryRow(`SELECT count(*) FROM schema_migrations WHERE version = 1`).Scan(&count)
+	err := store.db.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&count)
 	if err != nil {
 		t.Fatalf("query schema_migrations: %v", err)
 	}
-	if got, want := count, 1; got != want {
+	if got, want := count, len(migrations); got != want {
 		t.Fatalf("migration count = %d, want %d", got, want)
+	}
+}
+
+func TestMigrateAddsCSRFTokenHash(t *testing.T) {
+	store := openTestStore(t)
+
+	var found bool
+	rows, err := store.db.Query(`PRAGMA table_info(token_sessions)`)
+	if err != nil {
+		t.Fatalf("query token_sessions columns: %v", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notNull int
+		var defaultValue sql.NullString
+		var primaryKey int
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &primaryKey); err != nil {
+			t.Fatalf("scan column: %v", err)
+		}
+		if name == "csrf_token_hash" {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate columns: %v", err)
+	}
+	if !found {
+		t.Fatal("token_sessions.csrf_token_hash column missing")
 	}
 }
 

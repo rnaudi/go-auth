@@ -2,6 +2,7 @@
 *.test
 coverage.out
 .env
+.local/
 
 # go-sqlite3 can either compile the bundled SQLite amalgamation or link against
 # the system SQLite library. We use -tags libsqlite3 and do not track the large

@@ -86,6 +86,14 @@ CREATE INDEX access_tokens_user_id_idx ON access_tokens(user_id);
 CREATE INDEX access_tokens_expires_at_idx ON access_tokens(expires_at);
 `,
 	},
+	{
+		version: 2,
+		name:    "token session csrf hash",
+		sql: `
+ALTER TABLE token_sessions
+ADD COLUMN csrf_token_hash BLOB NOT NULL DEFAULT X'';
+`,
+	},
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

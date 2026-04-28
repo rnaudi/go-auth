@@ -54,10 +54,11 @@ Standard condition:
 
 Current condition:
 
-- a neutral Go module and `GET /healthz` exist
+- a Go module, `GET /healthz`, and GitHub OAuth callback exist
 - SQLite is the accepted database engine
-- no token implementation, introspection endpoint, signing key contract, or
-  downstream validation package exists
+- callback creates opaque access-token values and stores access-token hashes
+- no introspection endpoint, signing key contract, or downstream validation
+  package exists
 - `docs/spec/02-github-oauth-pkce-mvp.md` requires local access and refresh
   token issuance but does not choose the access-token format
 - project guidance requires standard-library-first production code and

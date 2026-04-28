@@ -2,8 +2,8 @@
 
 This workflow records the project's quality checks.
 
-Current state: the first neutral Go slice exists. CI should run the Go checks
-below plus documentation review for changed docs.
+Current state: the first GitHub OAuth slice exists. CI should run the Go
+checks below plus documentation review for changed docs.
 
 The Go checks require cgo, a C compiler, and system SQLite headers/library
 because the SQLite driver is `github.com/mattn/go-sqlite3` built with

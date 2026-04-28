@@ -2,10 +2,12 @@
 
 `go-auth` is an early Go authentication product.
 
-Current state: the first neutral Go slice exists. It has a command layer,
-runtime address configuration, HTTP server wiring, `GET /healthz`, and SQLite
-schema migrations. The OAuth, token, cookie, and GitHub provider behavior
-remains specified but not implemented.
+Current state: the first GitHub OAuth slice exists. It has a command layer,
+runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub OAuth
+start and callback routes, SQLite schema migrations, encrypted PKCE verifier
+storage, local user/account upsert, and browser credential cookie issuance.
+Refresh, revoke, and access-token validation remain specified but not
+implemented.
 
 ## System Context
 
@@ -18,14 +20,14 @@ Primary intended users are:
   contracts
 - security reviewers who need explicit reasoning for auth decisions
 
-External systems are not chosen yet. Candidate future boundaries include:
+External systems and runtime boundaries include:
 
 - the local operating system and process environment
 - HTTP clients
 - GitHub OAuth endpoints
 - downstream services that validate `go-auth` credentials
 - a future secret manager
-- a future persistence layer
+- SQLite persistence
 - future identity-provider integrations
 
 ## High-Level Architecture
@@ -41,18 +43,19 @@ boundaries:
 - storage layer: users, GitHub account links, OAuth flows, and token sessions
 - provider adapter: GitHub only in the MVP
 
-The command, config, basic HTTP, and SQLite storage substrate exist today.
+The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
+exist today for the login start and callback path.
 
 ## HTTP Surface
 
 Implemented:
 
 - `GET /healthz`
+- `GET /oauth/github/start`
+- `GET /oauth/github/callback`
 
 Specified but not implemented:
 
-- `GET /oauth/github/start`
-- `GET /oauth/github/callback`
 - `POST /oauth/token/refresh`
 - `POST /oauth/token/revoke`
 
@@ -66,13 +69,18 @@ Implemented health check flow:
 4. the handler does not inspect or disclose provider, database, token, or secret
    state
 
-Draft specs define future auth request flows, including:
+Implemented GitHub login flow:
 
-1. input shape and authentication requirements
-2. validation rules
-3. domain behavior
-4. persistence or external calls, if any
-5. response shape and safe error handling
+1. client starts GitHub login
+2. `go-auth` stores a durable OAuth flow with encrypted PKCE verifier material
+3. `go-auth` redirects to GitHub with `state` and S256 `code_challenge`
+4. callback validates and consumes the flow once
+5. `go-auth` exchanges the authorization code with GitHub using the verifier
+6. `go-auth` fetches GitHub identity
+7. SQLite stores or updates the local user and GitHub account link
+8. SQLite stores token-session and access-token hashes
+9. the response sets HTTP-only access and refresh cookies and a readable CSRF
+   cookie
 
 ## Major Components
 
@@ -82,20 +90,21 @@ Implemented responsibility: process startup and dependency wiring.
 
 ### Config Layer
 
-Implemented responsibility: load `GO_AUTH_ADDR` with a safe default and reject
-an explicitly empty value without printing raw input.
+Implemented responsibility: load and validate runtime address, SQLite path,
+public origin, GitHub OAuth configuration, encryption key material, and cookie
+security mode without printing raw secret values.
 
 ### Auth Layer
 
-Proposed responsibility: token or credential behavior. The token format, if
-any, must be specified before implementation.
+Implemented responsibility: GitHub OAuth start and callback behavior, PKCE
+verifier protection, local session creation, opaque access-token issuance, and
+browser credential cookie construction.
 
 ### HTTP Layer
 
-Implemented responsibility: endpoint routing for `GET /healthz`.
-
-Future responsibility: OAuth endpoint routing, JSON parsing, authorization
-checks, status codes, and safe error responses.
+Implemented responsibility: endpoint routing for `GET /healthz`,
+`GET /oauth/github/start`, and `GET /oauth/github/callback`, including status
+codes and safe error responses.
 
 ## Data Model
 

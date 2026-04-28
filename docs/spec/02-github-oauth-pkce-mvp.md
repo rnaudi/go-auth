@@ -155,12 +155,12 @@ Standard condition:
 
 Current condition:
 
-- the repo is spec-first
-- a neutral Go module and `GET /healthz` exist
+- the repo has an initial GitHub OAuth start and callback implementation
+- a Go module, `GET /healthz`, and SQLite persistence exist
+- the callback creates local user/account rows, token-session rows, and
+  credential cookies
 - SQLite is the accepted database engine
-- no OAuth implementation or token format exists
-- TTLs, PKCE verifier protection, and first-party service validation boundary
-  are not finalized
+- refresh, revoke, and access-token validation are not implemented yet
 - quality guidance requires standard-library-first Go and
   standard-library-only tests by default
 

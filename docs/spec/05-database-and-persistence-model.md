@@ -62,10 +62,11 @@ Standard condition:
 
 Current condition:
 
-- the repository is spec-first
-- a neutral Go module and `GET /healthz` exist
+- the repository has an initial GitHub OAuth start and callback implementation
+- a Go module, `GET /healthz`, and OAuth callback storage methods exist
 - SQLite with `github.com/mattn/go-sqlite3` is the accepted database engine
-- no auth storage methods are wired into auth behavior yet
+- auth storage methods create OAuth flows, consume them once, upsert local
+  GitHub identity, and create token sessions
 - `docs/spec/02-github-oauth-pkce-mvp.md` names the needed tables at a high
   level, but does not define the full persistence contract
 

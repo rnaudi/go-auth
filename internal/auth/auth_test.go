@@ -1,0 +1,73 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+)
+
+func TestValidateRedirectTargetRejectsOpenRedirects(t *testing.T) {
+	for _, target := range []string{
+		"https://example.test",
+		"//example.test/path",
+		"/done#fragment",
+		"relative/path",
+	} {
+		_, err := validateRedirectTarget(target)
+		if err == nil {
+			t.Fatalf("validateRedirectTarget(%q) error = nil, want non-nil", target)
+		}
+	}
+}
+
+func TestValidateRedirectTargetAcceptsRelativePath(t *testing.T) {
+	got, err := validateRedirectTarget("/done?from=github")
+	if err != nil {
+		t.Fatalf("validateRedirectTarget() error = %v", err)
+	}
+	if want := "/done?from=github"; got != want {
+		t.Fatalf("redirect target = %q, want %q", got, want)
+	}
+}
+
+func TestNewRejectsAccessTokenTTLAboveMaximum(t *testing.T) {
+	_, err := New(testConfig(Config{AccessTokenTTL: MaxAccessTokenTTL + time.Second}))
+	if err == nil {
+		t.Fatal("New() error = nil, want non-nil")
+	}
+	if got, want := err.Error(), "access token ttl must not exceed 1h0m0s"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func testConfig(overrides Config) Config {
+	cfg := Config{
+		Store:              testStore{},
+		PublicOrigin:       "https://auth.example.test",
+		EncryptionKey:      []byte("0123456789abcdef0123456789abcdef"),
+		CookieSecure:       true,
+		GitHubClientID:     "client-id",
+		GitHubClientSecret: "client-secret",
+		HTTPClient:         http.DefaultClient,
+	}
+	if overrides.AccessTokenTTL != 0 {
+		cfg.AccessTokenTTL = overrides.AccessTokenTTL
+	}
+	return cfg
+}
+
+type testStore struct{}
+
+func (testStore) CreateOAuthFlow(context.Context, OAuthFlow) error {
+	return errors.New("not implemented")
+}
+
+func (testStore) ConsumeOAuthFlow(context.Context, string, []byte, time.Time) (OAuthFlow, error) {
+	return OAuthFlow{}, errors.New("not implemented")
+}
+
+func (testStore) CreateLoginSession(context.Context, LoginSession) (LoginSessionResult, error) {
+	return LoginSessionResult{}, errors.New("not implemented")
+}

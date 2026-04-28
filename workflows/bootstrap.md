@@ -2,9 +2,9 @@
 
 This file describes the fresh-checkout setup path for `go-auth`.
 
-Current state: the first neutral Go slice exists. It builds a `go-auth` command
-with `GET /healthz` and SQLite schema migrations; auth behavior remains
-specified but not implemented.
+Current state: the first GitHub OAuth slice exists. It builds a `go-auth`
+command with `GET /healthz`, GitHub OAuth start and callback routes, SQLite
+schema migrations, and HTTP integration tests with a fake GitHub provider.
 
 ## Required Tools
 
@@ -39,12 +39,17 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 ## Runtime Configuration
 
-Auth runtime configuration is not finalized. Specs may propose environment
-variable names, but no secret values belong in this repository.
-
-Current non-secret runtime configuration:
+Current runtime configuration:
 
 - `GO_AUTH_ADDR`: optional HTTP listen address, default `:8080`
+- `GO_AUTH_DATABASE_PATH`: SQLite database path
+- `GO_AUTH_PUBLIC_ORIGIN`: public service origin
+- `GO_AUTH_GITHUB_CLIENT_ID`: GitHub OAuth app client ID
+- `GO_AUTH_GITHUB_CLIENT_SECRET`: GitHub OAuth app client secret
+- `GO_AUTH_ENCRYPTION_KEY`: base64-encoded 32-byte key
+- `GO_AUTH_COOKIE_SECURE`: optional boolean, default `true`
+
+No secret values belong in this repository.
 
 ## Verification
 

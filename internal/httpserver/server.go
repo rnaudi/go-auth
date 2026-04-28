@@ -1,12 +1,25 @@
 // Package httpserver exposes the go-auth HTTP service boundary.
 package httpserver
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/rnaudi/go-auth/internal/auth"
+)
+
+// Config contains dependencies for HTTP routing.
+type Config struct {
+	Auth *auth.Service
+}
 
 // New returns the go-auth HTTP handler.
-func New() http.Handler {
+func New(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
+	if cfg.Auth != nil {
+		mux.HandleFunc("GET /oauth/github/start", cfg.Auth.HandleGitHubStart)
+		mux.HandleFunc("GET /oauth/github/callback", cfg.Auth.HandleGitHubCallback)
+	}
 	return mux
 }
 

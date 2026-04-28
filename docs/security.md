@@ -21,17 +21,18 @@ flows and issue bearer credentials.
 The draft first milestone is expected to use runtime secrets such as:
 
 - GitHub OAuth client secret
-- local token signing or token-session secret material, if signed tokens are
-  chosen
+- encryption key material for protected OAuth flow state
+- future token signing or token-session secret material, if signed tokens are
+  chosen later
 
-Exact environment-variable names are not finalized. Specs may name them, but
-docs and tests must never include real values.
+Environment-variable names are documented in `docs/development.md`. Docs and
+tests must never include real values.
 
 ## Safe Work Without Secrets
 
-Current spec and documentation work does not require runtime secrets.
-
-No service command exists yet.
+Normal tests use synthetic values and local fake providers. The service command
+requires runtime configuration for manual OAuth login, but real values must stay
+outside the repository and command output.
 
 Do not paste real values into docs, tests, shell scripts, issue trackers, or
 commit messages.
