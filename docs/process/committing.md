@@ -34,6 +34,8 @@ Format:
 <area>: <summary>
 
 <optional body>
+
+<optional Beads footer>
 ```
 
 Treat the Go rule as normative unless this document says otherwise. The only
@@ -59,9 +61,15 @@ Body:
 
 Footer:
 
-- reference tracking items when useful
-- use `Fixes <id>` for completed tracked work
-- use `Updates <id>` or `For <id>` for partial progress
+- use a Beads footer only when the commit belongs to tracked work
+- use `Fixes <bd-id>` when the commit completes the Beads issue
+- use `Updates <bd-id>` when the commit moves the Beads issue forward but does
+  not complete it
+- use `For <bd-id>` when the commit is related context for the Beads issue but
+  is not direct progress
+- do not create a Beads issue only to give a small cleanup commit a footer
+- avoid custom trailers such as `bd-id: <id>` unless the repository adopts a
+  machine parser that requires them
 - do not use alternate GitHub verbs such as `Closes` or `Resolves`
 
 Examples:
@@ -76,11 +84,16 @@ internal/token: refine validation boundary
 Keep expiry checks in the auth package so HTTP handlers can classify token
 state without parsing claims directly.
 
-Related to <tracking-id>
+Updates <bd-id>
 ```
 
 ```text
 internal/storage/sqlite: add schema migrations
+
+Create the initial SQLite schema through project-owned migrations so tests and
+local development start from the same database shape.
+
+Fixes <bd-id>
 ```
 
 Useful areas include `cmd/go-auth`, `internal/config`, `internal/httpserver`,
@@ -111,8 +124,10 @@ Check for:
 
 ### 2. Close Related Tracking
 
-If the commit completes tracked work, close or update the tracking item using
-the selected workflow adapter.
+If the commit completes tracked work, close the tracking item using the
+selected workflow adapter. If the commit advances tracked work without
+completing it, keep the item open and use an `Updates <bd-id>` footer. If no
+tracked item applies, skip this step and commit without a Beads footer.
 
 For the default adapter:
 
@@ -145,7 +160,8 @@ Use a body when the summary alone cannot preserve the intent. Pass additional
 
 ```bash
 jj commit -m "internal/storage/sqlite: add schema migrations" \
-  -m "Create the initial SQLite schema through project-owned migrations."
+  -m "Create the initial SQLite schema through project-owned migrations." \
+  -m "Fixes <bd-id>"
 ```
 
 ### 4. Verify the Result

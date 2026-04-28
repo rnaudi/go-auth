@@ -7,3 +7,8 @@ coverage.out
 # the system SQLite library. We use -tags libsqlite3 and do not track the large
 # amalgamation file.
 /vendor/github.com/mattn/go-sqlite3/sqlite3-binding.c
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key

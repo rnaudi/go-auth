@@ -22,9 +22,14 @@ open -> in_progress -> closed
 ## Workflow Rules
 
 1. Do not create tracking items before approval.
-2. Small work gets one tracking item.
-3. Large work gets one parent item plus subtasks.
-4. Close tracking items before the commit that completes them when practical.
+2. A tracking item represents one approved feature, production-ready change, or
+   meaningful design or operational change.
+3. Do not create a tracking item for every commit. A tracked change can have
+   several commits, and small cleanup commits can be untracked when no larger
+   tracked task applies.
+4. Large approved work gets one parent item plus subtasks.
+5. Close tracking items before the commit that completes the tracked change
+   when practical.
 
 ## Epics and Subtasks
 

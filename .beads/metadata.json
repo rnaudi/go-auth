@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "go_auth",
+  "project_id": "2dac9c14-8d9b-40dc-87ef-24dc00a5d8eb"
+}
