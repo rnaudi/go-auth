@@ -158,7 +158,8 @@ Current runtime variables:
 - `GO_AUTH_ENCRYPTION_KEY`: base64-encoded 32-byte key for protected OAuth
   flow material
 - `GO_AUTH_COOKIE_SECURE`: optional boolean, default `true`; set `false` only
-  for local HTTP development
+  for local HTTP development with `GO_AUTH_PUBLIC_ORIGIN` set to `http` and a
+  localhost or loopback host
 
 Do not commit real values for any secret variable.
 

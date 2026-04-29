@@ -4,6 +4,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -67,6 +68,9 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	if !cookieSecure && !localHTTPOrigin(publicOrigin) {
+		return Config{}, fmt.Errorf("GO_AUTH_COOKIE_SECURE=false requires GO_AUTH_PUBLIC_ORIGIN to use http localhost or loopback")
+	}
 
 	return Config{
 		Addr:               addr,
@@ -123,6 +127,22 @@ func optionalBool(lookup func(string) (string, bool), name string, fallback bool
 		return false, fmt.Errorf("%s must be a boolean", name)
 	}
 	return parsed, nil
+}
+
+func localHTTPOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 func normalizeOrigin(raw string) (string, error) {

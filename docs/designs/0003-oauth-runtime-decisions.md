@@ -34,7 +34,7 @@ Use these runtime defaults and contracts for the MVP:
   - `go_auth_refresh`, path `/session`, `HttpOnly`, `SameSite=Lax`
   - `go_auth_csrf`, path `/`, readable by browser code, `SameSite=Lax`
 - Cookie `Secure` defaults to enabled and can be disabled only through explicit
-  local configuration.
+  local plain-HTTP configuration for `localhost` or loopback origins.
 - Refresh and logout CSRF: require the `go_auth_csrf` cookie value to be echoed
   in `X-CSRF-Token`, and verify it against the token-session hash.
 - Access-token validation: issue opaque database-backed access tokens and use

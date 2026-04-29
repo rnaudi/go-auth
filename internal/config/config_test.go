@@ -28,11 +28,12 @@ func TestLoadUsesDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadUsesConfiguredAddrAndCookieSecure(t *testing.T) {
+func TestLoadUsesConfiguredAddrAndLocalInsecureCookieMode(t *testing.T) {
 	t.Parallel()
 
 	cfg, err := Load(testEnv(map[string]string{
 		"GO_AUTH_ADDR":          "127.0.0.1:0",
+		"GO_AUTH_PUBLIC_ORIGIN": "http://localhost:8080",
 		"GO_AUTH_COOKIE_SECURE": "false",
 	}).lookup)
 	if err != nil {
@@ -44,6 +45,67 @@ func TestLoadUsesConfiguredAddrAndCookieSecure(t *testing.T) {
 	}
 	if got, want := cfg.CookieSecure, false; got != want {
 		t.Fatalf("CookieSecure = %t, want %t", got, want)
+	}
+}
+
+func TestLoadAcceptsInsecureCookieModeForLocalHTTPOrigins(t *testing.T) {
+	t.Parallel()
+
+	for _, origin := range []string{
+		"http://localhost:8080",
+		"http://127.0.0.1:8080",
+		"http://[::1]:8080",
+	} {
+		origin := origin
+		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := Load(testEnv(map[string]string{
+				"GO_AUTH_PUBLIC_ORIGIN": origin,
+				"GO_AUTH_COOKIE_SECURE": "false",
+			}).lookup)
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.CookieSecure {
+				t.Fatal("CookieSecure = true, want false")
+			}
+		})
+	}
+}
+
+func TestLoadRejectsInsecureCookieModeOutsideLocalHTTP(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		origin string
+	}{
+		{name: "production https", origin: "https://auth.example.test"},
+		{name: "localhost https", origin: "https://localhost:8443"},
+		{name: "private network http", origin: "http://192.168.1.10:8080"},
+		{name: "public http", origin: "http://auth.example.test"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := Load(testEnv(map[string]string{
+				"GO_AUTH_PUBLIC_ORIGIN": tc.origin,
+				"GO_AUTH_COOKIE_SECURE": "false",
+			}).lookup)
+			if err == nil {
+				t.Fatal("Load() error = nil, want non-nil")
+			}
+			want := "GO_AUTH_COOKIE_SECURE=false requires GO_AUTH_PUBLIC_ORIGIN to use http localhost or loopback"
+			if got := err.Error(); got != want {
+				t.Fatalf("error = %q, want %q", got, want)
+			}
+			if strings.Contains(err.Error(), tc.origin) {
+				t.Fatalf("error %q contains public origin value", err.Error())
+			}
+		})
 	}
 }
 

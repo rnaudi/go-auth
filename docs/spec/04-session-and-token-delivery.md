@@ -73,6 +73,8 @@ Current condition:
 - refresh and logout endpoints are implemented with CSRF proof, Origin checks
   when the header is present, refresh-token rotation, replay revocation, and
   cookie clearing
+- insecure cookie mode is accepted only for plain HTTP localhost or loopback
+  development origins
 - `docs/spec/02-github-oauth-pkce-mvp.md` identifies browser token delivery as
   part of the MVP contract
 - `docs/security.md` requires bearer credentials and refresh tokens to stay out

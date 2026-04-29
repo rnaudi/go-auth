@@ -140,8 +140,9 @@ HTTP server command, and local storage operator commands such as
 
 Implemented responsibility: load and validate runtime address, SQLite path,
 public origin, GitHub OAuth configuration, encryption key material, and cookie
-security mode without printing raw secret values. Storage-only commands load
-only the SQLite path they need.
+security mode without printing raw secret values. Insecure cookie mode is
+accepted only for plain HTTP localhost or loopback development origins.
+Storage-only commands load only the SQLite path they need.
 
 ### Auth Layer
 
