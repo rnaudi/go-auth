@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -94,11 +96,22 @@ func handleAccessTokenValidate(service *auth.Service, serviceTokenHash []byte) h
 			writeAccessTokenValidateError(w, http.StatusUnauthorized)
 			return
 		}
+		if !contentTypeJSON(r) {
+			writeAccessTokenValidateError(w, http.StatusUnsupportedMediaType)
+			return
+		}
 
 		var req accessTokenValidateRequest
-		dec := json.NewDecoder(io.LimitReader(r.Body, maxAccessTokenValidateBody))
+		body := http.MaxBytesReader(w, r.Body, maxAccessTokenValidateBody)
+		defer body.Close()
+		dec := json.NewDecoder(body)
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				writeAccessTokenValidateError(w, http.StatusRequestEntityTooLarge)
+				return
+			}
 			writeAccessTokenValidateError(w, http.StatusBadRequest)
 			return
 		}
@@ -114,6 +127,14 @@ func handleAccessTokenValidate(service *auth.Service, serviceTokenHash []byte) h
 		}
 		writeAccessTokenValidateResponse(w, validation)
 	}
+}
+
+func contentTypeJSON(r *http.Request) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	return mediaType == "application/json"
 }
 
 func serviceAuthorized(r *http.Request, serviceTokenHash []byte) bool {

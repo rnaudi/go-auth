@@ -95,8 +95,9 @@ The service token is supplied to the server through `GO_AUTH_SERVICE_TOKEN`.
 The command layer hashes the configured value and passes only the hash to the
 HTTP server. If the variable is not set, the endpoint is not registered.
 
-Authentication failures return `401`. Invalid JSON returns `400`. Storage or
-unexpected validation failures return `500`. These error responses are generic.
+Authentication failures return `401`. Non-JSON requests return `415`. Oversized
+request bodies return `413`. Invalid JSON returns `400`. Storage or unexpected
+validation failures return `500`. These error responses are generic.
 
 An active token returns:
 
@@ -187,7 +188,8 @@ authentication, response, and interoperability tests.
 - Register `POST /access-token/validate` only when auth and service-token hash
   are configured.
 - Authenticate before reading or validating the user access token.
-- Use `json.Decoder` with a bounded reader.
+- Require `Content-Type: application/json`.
+- Use `json.Decoder` with an explicit maximum body size.
 - Return active metadata only from `auth.Service.ValidateAccessToken`.
 
 Quality gate:

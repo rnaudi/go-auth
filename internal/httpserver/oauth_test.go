@@ -481,6 +481,49 @@ func TestAccessTokenValidateEndpointRequiresServiceToken(t *testing.T) {
 	}
 }
 
+func TestAccessTokenValidateEndpointRequiresJSONContentType(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+
+	res := env.accessTokenValidateRawRequest(t, testServiceToken, "text/plain", strings.NewReader(`{"access_token":"not-an-access-token"}`))
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusUnsupportedMediaType; got != want {
+		t.Fatalf("validate status = %d, want %d", got, want)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read validate body: %v", err)
+	}
+	for _, secretValue := range []string{"not-an-access-token", testServiceToken} {
+		if strings.Contains(string(body), secretValue) {
+			t.Fatalf("validate media-type response contains secret value")
+		}
+	}
+}
+
+func TestAccessTokenValidateEndpointRejectsOversizedBody(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	body := strings.Repeat(" ", maxAccessTokenValidateBody+1)
+
+	res := env.accessTokenValidateRawRequest(t, testServiceToken, "application/json", strings.NewReader(body))
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusRequestEntityTooLarge; got != want {
+		t.Fatalf("validate status = %d, want %d", got, want)
+	}
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read validate body: %v", err)
+	}
+	if strings.Contains(string(data), testServiceToken) {
+		t.Fatalf("validate oversized response contains service token")
+	}
+}
+
 type oauthTestEnv struct {
 	server  *httptest.Server
 	client  *http.Client
@@ -646,12 +689,18 @@ func (e *oauthTestEnv) accessTokenValidateRequest(t *testing.T, serviceToken, ac
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/access-token/validate", bytes.NewReader(data))
+	return e.accessTokenValidateRawRequest(t, serviceToken, "application/json", bytes.NewReader(data))
+}
+
+func (e *oauthTestEnv) accessTokenValidateRawRequest(t *testing.T, serviceToken, contentType string, body io.Reader) *http.Response {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/access-token/validate", body)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+serviceToken)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 
 	res, err := e.client.Do(req)
 	if err != nil {
