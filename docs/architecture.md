@@ -122,8 +122,8 @@ Implemented access-token validation flow:
 ### Command Layer
 
 Implemented responsibility: process startup, dependency wiring, the default
-HTTP server command, and one-shot storage maintenance commands such as
-`go-auth cleanup`.
+HTTP server command, and local storage operator commands such as
+`go-auth cleanup` and `go-auth events`.
 
 ### Config Layer
 
@@ -192,6 +192,9 @@ Security constraints are central:
 Operators can run `go-auth cleanup` with only `GO_AUTH_DATABASE_PATH`. Cleanup
 applies fixed MVP retention windows once, prints aggregate deletion counts, and
 does not expose row data.
+
+Operators can run `go-auth events` with the same storage-only configuration to
+read bounded safe session lifecycle events as newline-delimited JSON.
 
 ## Build and Runtime Boundaries
 

@@ -320,8 +320,6 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 - Should cleanup eventually be configurable through environment variables, or
   should deployment-specific retention remain outside `go-auth`?
-- Should future operator tooling expose replay events through a local command,
-  SQL view, or authenticated HTTP surface?
 
 ## Design Drift
 
@@ -337,7 +335,6 @@ This design no longer fits if:
 
 ## Future Work
 
-- Operator command for reading safe session events.
 - User-wide session revocation.
 - Account-protection policy after replay.
 - Configurable retention windows.

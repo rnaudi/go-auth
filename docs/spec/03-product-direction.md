@@ -157,6 +157,7 @@ The first slice also includes:
 
 - database-backed OAuth flow and token-session state
 - refresh-token replay events and storage cleanup
+- bounded local inspection of safe session events
 - standard-library-first implementation and standard-library-only tests by
   default
 
@@ -166,7 +167,6 @@ The first slice also includes:
 - API-client token delivery mode after the browser cookie MVP
 - key identifiers and rotation windows if access tokens are signed
 - additional structured audit events without token values
-- operator command for reading safe replay events
 - JSON schema or OpenAPI documentation for API-client surfaces
 - public Go validation package for downstream services
 - configurable issuer value and claim validation if access tokens are signed

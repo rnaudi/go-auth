@@ -2,9 +2,15 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/rnaudi/go-auth/internal/session"
+	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
 
 func TestRunCleanupRequiresOnlyDatabasePath(t *testing.T) {
@@ -35,5 +41,163 @@ func TestRunCleanupRequiresOnlyDatabasePath(t *testing.T) {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("stdout = %q, want to contain %q", stdout.String(), want)
 		}
+	}
+}
+
+func TestRunEventsRequiresOnlyDatabasePathAndAllowsEmptyDatabase(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"events"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run events code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+}
+
+func TestRunEventsPrintsBoundedNDJSON(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	migrateDatabase(t, path)
+	insertCommandEvent(t, path, "evt_old", "ses_old", "usr_old", 1, 2, "2026-04-29T09:00:00Z")
+	insertCommandEvent(t, path, "evt_new", "ses_new", "usr_new", 2, 3, "2026-04-29T10:00:00Z")
+
+	code := run(t.Context(), []string{"events", "-limit", "1"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run events code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("stdout lines = %d, want 1; stdout = %q", len(lines), stdout.String())
+	}
+
+	var got eventOutput
+	if err := json.Unmarshal([]byte(lines[0]), &got); err != nil {
+		t.Fatalf("decode event output: %v", err)
+	}
+	if got.ID != "evt_new" || got.Type != session.EventTypeRefreshTokenReplay ||
+		got.SessionID != "ses_new" || got.UserID != "usr_new" || got.CreatedAt != "2026-04-29T10:00:00Z" {
+		t.Fatalf("event output = %+v, want newest safe event", got)
+	}
+	if got.RefreshGeneration == nil || *got.RefreshGeneration != 2 {
+		t.Fatalf("RefreshGeneration = %v, want 2", got.RefreshGeneration)
+	}
+	if got.CurrentGeneration == nil || *got.CurrentGeneration != 3 {
+		t.Fatalf("CurrentGeneration = %v, want 3", got.CurrentGeneration)
+	}
+}
+
+func TestRunEventsRejectsInvalidLimit(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"events", "-limit", "0"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run events code = %d, want 2", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "go-auth: events limit must be between 1 and 1000") {
+		t.Fatalf("stderr = %q, want invalid limit error", stderr.String())
+	}
+}
+
+func TestSessionEventOutputPreservesNullGenerations(t *testing.T) {
+	t.Parallel()
+
+	got := sessionEventOutput(sqlite.SessionEvent{
+		ID:        "evt_null",
+		Type:      session.EventTypeRefreshTokenReplay,
+		SessionID: "ses_null",
+		UserID:    "usr_null",
+		CreatedAt: time.Date(2026, 4, 29, 10, 0, 0, 0, time.UTC),
+	})
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	for _, want := range []string{
+		`"refresh_generation":null`,
+		`"current_generation":null`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Fatalf("JSON = %s, want to contain %s", data, want)
+		}
+	}
+}
+
+func lookupDatabasePath(path string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		if name == "GO_AUTH_DATABASE_PATH" {
+			return path, true
+		}
+		return "", false
+	}
+}
+
+func migrateDatabase(t *testing.T, path string) {
+	t.Helper()
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+}
+
+func insertCommandEvent(t *testing.T, path, id, sessionID, userID string, refreshGeneration, currentGeneration int, createdAt string) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.ExecContext(t.Context(), `
+INSERT INTO session_events (
+	id,
+	type,
+	session_id,
+	user_id,
+	refresh_generation,
+	current_generation,
+	created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id,
+		session.EventTypeRefreshTokenReplay,
+		sessionID,
+		userID,
+		refreshGeneration,
+		currentGeneration,
+		createdAt,
+	)
+	if err != nil {
+		t.Fatalf("insert session event: %v", err)
 	}
 }

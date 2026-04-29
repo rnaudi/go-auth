@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +19,11 @@ import (
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
 
+const (
+	defaultEventLimit = 100
+	maxEventLimit     = 1000
+)
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -29,13 +36,25 @@ func main() {
 
 func run(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		if len(args) == 1 && args[0] == "cleanup" {
+		switch args[0] {
+		case "cleanup":
+			if len(args) != 1 {
+				usage(stderr)
+				return 2
+			}
 			return runCleanup(ctx, lookup, stdout, stderr)
+		case "events":
+			return runEvents(ctx, args[1:], lookup, stdout, stderr)
+		default:
+			usage(stderr)
+			return 2
 		}
-		fmt.Fprintln(stderr, "usage: go-auth [cleanup]")
-		return 2
 	}
 	return runServer(ctx, lookup, stderr)
+}
+
+func usage(w io.Writer) {
+	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N]]")
 }
 
 func runServer(ctx context.Context, lookup func(string) (string, bool), stderr io.Writer) int {
@@ -114,6 +133,79 @@ func runCleanup(ctx context.Context, lookup func(string) (string, bool), stdout,
 	fmt.Fprintf(stdout, "token_sessions_deleted=%d\n", result.TokenSessionsDeleted)
 	fmt.Fprintf(stdout, "session_events_deleted=%d\n", result.SessionEventsDeleted)
 	return 0
+}
+
+func runEvents(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	var limit int
+	flags := flag.NewFlagSet("go-auth events", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.IntVar(&limit, "limit", defaultEventLimit, "maximum number of events to print")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		usage(stderr)
+		return 2
+	}
+	if limit < 1 || limit > maxEventLimit {
+		fmt.Fprintf(stderr, "go-auth: events limit must be between 1 and %d\n", maxEventLimit)
+		return 2
+	}
+
+	cfg, err := config.LoadStorage(lookup)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: %v\n", err)
+		return 2
+	}
+
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: open storage: %v\n", err)
+		return 1
+	}
+	defer closeStore(store, stderr)
+
+	if err := store.Migrate(ctx); err != nil {
+		fmt.Fprintf(stderr, "go-auth: migrate storage: %v\n", err)
+		return 1
+	}
+
+	events, err := store.SessionEvents(ctx, limit)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: read session events: %v\n", err)
+		return 1
+	}
+
+	enc := json.NewEncoder(stdout)
+	for _, event := range events {
+		if err := enc.Encode(sessionEventOutput(event)); err != nil {
+			fmt.Fprintf(stderr, "go-auth: write session event: %v\n", err)
+			return 1
+		}
+	}
+	return 0
+}
+
+type eventOutput struct {
+	ID                string `json:"id"`
+	Type              string `json:"type"`
+	SessionID         string `json:"session_id"`
+	UserID            string `json:"user_id"`
+	RefreshGeneration *int64 `json:"refresh_generation"`
+	CurrentGeneration *int64 `json:"current_generation"`
+	CreatedAt         string `json:"created_at"`
+}
+
+func sessionEventOutput(event sqlite.SessionEvent) eventOutput {
+	return eventOutput{
+		ID:                event.ID,
+		Type:              event.Type,
+		SessionID:         event.SessionID,
+		UserID:            event.UserID,
+		RefreshGeneration: event.RefreshGeneration,
+		CurrentGeneration: event.CurrentGeneration,
+		CreatedAt:         event.CreatedAt.UTC().Format(time.RFC3339Nano),
+	}
 }
 
 func closeStore(store *sqlite.Store, stderr io.Writer) {

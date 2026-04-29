@@ -179,6 +179,18 @@ Cleanup opens SQLite, runs migrations, applies the fixed retention policy from
 `docs/designs/0006-session-lifecycle-cleanup-and-events.md`, and prints only
 aggregate row counts.
 
+Read recent safe session lifecycle events with only `GO_AUTH_DATABASE_PATH`
+set:
+
+```bash
+go-auth events -limit 50
+```
+
+Events output is newline-delimited JSON. It includes copied local identifiers
+and generation metadata only; it does not include token values, token hashes,
+provider metadata, request bodies, headers, IP addresses, or user-agent
+strings.
+
 ## Workflow
 
 Use `jj` for version control and Beads (`bd`) for issue tracking. The

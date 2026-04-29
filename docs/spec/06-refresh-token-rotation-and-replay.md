@@ -76,6 +76,7 @@ Current condition:
 - browser logout revokes the current token family and clears cookies
 - refresh-token replay records a safe `refresh_token_replay` session event
   without token material
+- safe replay events can be read locally with `go-auth events`
 - lifecycle cleanup is implemented through `go-auth cleanup` with the fixed MVP
   retention windows from
   `docs/designs/0006-session-lifecycle-cleanup-and-events.md`

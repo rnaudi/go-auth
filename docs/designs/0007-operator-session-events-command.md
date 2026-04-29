@@ -1,12 +1,12 @@
 ---
 id: 0007
 title: Operator Session Events Command
-status: proposal
+status: accepted
 authors: ["arnau.diaz"]
 tags: ["auth", "sessions", "events", "operators", "cli", "sqlite"]
 created: 2026-04-29
-accepted:
-implemented:
+accepted: 2026-04-29
+implemented: 2026-04-29
 superseded-by:
 ---
 
@@ -14,7 +14,7 @@ superseded-by:
 
 ## Status
 
-Proposal.
+Accepted and implemented.
 
 This design follows `docs/designs/0006-session-lifecycle-cleanup-and-events.md`.
 That design made refresh-token replay durable and safe to store. This design
@@ -22,10 +22,10 @@ defines the first read path for those events.
 
 ## Summary
 
-Add a local operator command, `go-auth events`, that reads safe session events
-from SQLite and prints bounded newline-delimited JSON. The command should use
-only storage configuration, expose copied internal identifiers and event
-metadata, and avoid HTTP admin surfaces, free-form SQL, or protected auth data.
+Adds a local operator command, `go-auth events`, that reads safe session events
+from SQLite and prints bounded newline-delimited JSON. The command uses only
+storage configuration, exposes copied internal identifiers and event metadata,
+and avoids HTTP admin surfaces, free-form SQL, or protected auth data.
 
 ## Context
 
@@ -84,7 +84,7 @@ Key invariants:
 
 ## Decision
 
-Add a command:
+Add the command:
 
 ```bash
 go-auth events
@@ -184,7 +184,7 @@ integration.
   output
 - decision: reject in favor of newline-delimited JSON
 
-## Implementation Plan
+## Implementation Notes
 
 - **Phase 1: Storage reader** - add a small SQLite read method that returns
   bounded session events ordered by event time.
@@ -231,7 +231,8 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 This design no longer fits if:
 
-- `go-auth` adopts authenticated operator HTTP APIs before this command lands
+- `go-auth` replaces the local command with authenticated operator HTTP APIs
+  without a new operator-auth design
 - session events start storing protected user data or request metadata
 - operators need high-volume event export rather than bounded local inspection
 - storage moves away from SQLite without an equivalent event reader design

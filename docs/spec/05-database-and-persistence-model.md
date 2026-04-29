@@ -400,6 +400,8 @@ Cleanup rules:
 - Session lifecycle events may be deleted after 90 days.
 - Cleanup runs through the one-shot `go-auth cleanup` command so operators can
   schedule it externally.
+- Safe session lifecycle events are readable through the bounded local
+  `go-auth events` command.
 - Cleanup must not log token hashes, plaintext tokens, state values, or PKCE
   verifier material.
 
