@@ -307,6 +307,31 @@ func TestGitHubOAuthLocalHTTPCookiesOmitSecure(t *testing.T) {
 	assertCSRFCookie(t, login.csrf, false)
 }
 
+func TestGitHubOAuthCallbackRejectsDisabledLocalUser(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	env.login(t, "/done")
+	disableOnlyUser(t, env.dbPath)
+
+	callbackRes := env.loginCallback(t, "/done")
+	defer callbackRes.Body.Close()
+	if got, want := callbackRes.StatusCode, http.StatusForbidden; got != want {
+		t.Fatalf("callback status = %d, want %d", got, want)
+	}
+	for _, name := range []string{session.AccessCookieName, session.RefreshCookieName, session.CSRFCookieName} {
+		if got := findCookie(callbackRes.Cookies(), name); got != nil {
+			t.Fatalf("callback set cookie %q = %q, want none", name, got.Value)
+		}
+	}
+	body, err := io.ReadAll(callbackRes.Body)
+	if err != nil {
+		t.Fatalf("read callback body: %v", err)
+	}
+	assertDoesNotContainTokenPrefix(t, string(body))
+	assertSessionState(t, env.dbPath, 1, "", 1, 1)
+}
+
 func TestSessionLogoutClearsCookiesAndStopsRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -441,6 +466,22 @@ func newOAuthTestEnvWithConfig(t *testing.T, publicOrigin string, cookieSecure b
 func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	t.Helper()
 
+	callbackRes := e.loginCallback(t, redirectTarget)
+	defer callbackRes.Body.Close()
+	if got, want := callbackRes.StatusCode, http.StatusFound; got != want {
+		t.Fatalf("callback status = %d, want %d", got, want)
+	}
+
+	return loginCookies{
+		access:  requiredCookie(t, callbackRes.Cookies(), session.AccessCookieName),
+		refresh: requiredCookie(t, callbackRes.Cookies(), session.RefreshCookieName),
+		csrf:    requiredCookie(t, callbackRes.Cookies(), session.CSRFCookieName),
+	}
+}
+
+func (e *oauthTestEnv) loginCallback(t *testing.T, redirectTarget string) *http.Response {
+	t.Helper()
+
 	start := e.server.URL + "/login/github?redirect_uri=" + url.QueryEscape(redirectTarget)
 	startRes, err := e.client.Get(start)
 	if err != nil {
@@ -468,16 +509,7 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 	if err != nil {
 		t.Fatalf("GET callback error = %v", err)
 	}
-	defer callbackRes.Body.Close()
-	if got, want := callbackRes.StatusCode, http.StatusFound; got != want {
-		t.Fatalf("callback status = %d, want %d", got, want)
-	}
-
-	return loginCookies{
-		access:  requiredCookie(t, callbackRes.Cookies(), session.AccessCookieName),
-		refresh: requiredCookie(t, callbackRes.Cookies(), session.RefreshCookieName),
-		csrf:    requiredCookie(t, callbackRes.Cookies(), session.CSRFCookieName),
-	}
+	return callbackRes
 }
 
 func (e *oauthTestEnv) sessionRequest(t *testing.T, method, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
@@ -594,12 +626,20 @@ func checkFormValue(w http.ResponseWriter, form url.Values, name, want string) b
 func requiredCookie(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {
 	t.Helper()
 
+	cookie := findCookie(cookies, name)
+	if cookie != nil {
+		return cookie
+	}
+	t.Fatalf("missing cookie %q", name)
+	return nil
+}
+
+func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
 	for _, cookie := range cookies {
 		if cookie.Name == name {
 			return cookie
 		}
 	}
-	t.Fatalf("missing cookie %q", name)
 	return nil
 }
 
@@ -708,6 +748,33 @@ func assertAuthRows(t *testing.T, path, refreshToken string) {
 	}
 }
 
+func disableOnlyUser(t *testing.T, path string) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("open sqlite reader: %v", err)
+	}
+	defer db.Close()
+
+	res, err := db.ExecContext(t.Context(), `
+UPDATE users
+SET disabled_at = ?
+WHERE disabled_at IS NULL`,
+		formatTimeForTest(time.Date(2026, 4, 29, 14, 0, 0, 0, time.UTC)),
+	)
+	if err != nil {
+		t.Fatalf("disable user: %v", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		t.Fatalf("count disabled users: %v", err)
+	}
+	if got, want := affected, int64(1); got != want {
+		t.Fatalf("disabled users = %d, want %d", got, want)
+	}
+}
+
 func assertSessionState(t *testing.T, path string, generation int, reason string, accessTokens, refreshTokens int) {
 	t.Helper()
 
@@ -809,4 +876,8 @@ func countRows(t *testing.T, db *sql.DB, table string) int {
 func codeChallengeForTest(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func formatTimeForTest(t time.Time) string {
+	return t.UTC().Format(time.RFC3339Nano)
 }

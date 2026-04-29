@@ -622,14 +622,19 @@ func upsertOAuthAccount(ctx context.Context, tx *sql.Tx, login sessionpkg.Login)
 	now := formatTime(login.CreatedAt)
 
 	var userID string
+	var disabledAt sql.NullString
 	err := tx.QueryRowContext(ctx, `
-SELECT user_id
-	FROM oauth_accounts
-	WHERE provider = ? AND provider_user_id = ?`,
+SELECT users.id, users.disabled_at
+FROM oauth_accounts
+JOIN users ON users.id = oauth_accounts.user_id
+WHERE oauth_accounts.provider = ? AND oauth_accounts.provider_user_id = ?`,
 		login.ProviderUser.Provider,
 		login.ProviderUser.ID,
-	).Scan(&userID)
+	).Scan(&userID, &disabledAt)
 	if err == nil {
+		if disabledAt.Valid {
+			return "", sessionpkg.ErrUserDisabled
+		}
 		if err := updateOAuthIdentity(ctx, tx, userID, login, now); err != nil {
 			return "", err
 		}

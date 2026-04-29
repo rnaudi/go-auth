@@ -100,8 +100,10 @@ Implemented GitHub login flow:
 5. `go-auth` exchanges the authorization code with GitHub using the verifier
 6. `go-auth` fetches GitHub identity
 7. SQLite stores or updates the local user and GitHub account link
-8. SQLite stores token-session and access-token hashes
-9. the response sets HTTP-only access and refresh cookies and a readable CSRF
+8. SQLite rejects disabled local users before new token-session rows are
+   created
+9. SQLite stores token-session and access-token hashes
+10. the response sets HTTP-only access and refresh cookies and a readable CSRF
    cookie
 
 Implemented token-session flow:

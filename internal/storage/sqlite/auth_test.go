@@ -90,6 +90,68 @@ func TestCreateLoginSessionUpsertsGitHubAccount(t *testing.T) {
 	}
 }
 
+func TestCreateLoginSessionRejectsDisabledUser(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	first := testLoginSession("one", now)
+	if _, err := store.CreateLoginSession(t.Context(), first); err != nil {
+		t.Fatalf("first CreateLoginSession() error = %v", err)
+	}
+
+	if _, err := store.db.ExecContext(t.Context(), `
+UPDATE users
+SET disabled_at = ?
+WHERE id = ?`,
+		formatTime(now.Add(time.Minute)),
+		first.UserID,
+	); err != nil {
+		t.Fatalf("disable user: %v", err)
+	}
+
+	second := testLoginSession("two", now.Add(2*time.Minute))
+	second.ProviderUser.ID = first.ProviderUser.ID
+	_, err := store.CreateLoginSession(t.Context(), second)
+	if !errors.Is(err, session.ErrUserDisabled) {
+		t.Fatalf("second CreateLoginSession() error = %v, want %v", err, session.ErrUserDisabled)
+	}
+
+	if got, want := tableCount(t, store, "users"), 1; got != want {
+		t.Fatalf("users count = %d, want %d", got, want)
+	}
+	if got, want := tableCount(t, store, "oauth_accounts"), 1; got != want {
+		t.Fatalf("oauth_accounts count = %d, want %d", got, want)
+	}
+	if got, want := tableCount(t, store, "token_sessions"), 1; got != want {
+		t.Fatalf("token_sessions count = %d, want %d", got, want)
+	}
+	if got, want := tableCount(t, store, "access_tokens"), 1; got != want {
+		t.Fatalf("access_tokens count = %d, want %d", got, want)
+	}
+	if got, want := tableCount(t, store, "refresh_tokens"), 1; got != want {
+		t.Fatalf("refresh_tokens count = %d, want %d", got, want)
+	}
+
+	var providerLogin, displayName string
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT oauth_accounts.provider_login, users.display_name
+FROM oauth_accounts
+JOIN users ON users.id = oauth_accounts.user_id
+WHERE oauth_accounts.provider = ? AND oauth_accounts.provider_user_id = ?`,
+		first.ProviderUser.Provider,
+		first.ProviderUser.ID,
+	).Scan(&providerLogin, &displayName); err != nil {
+		t.Fatalf("query linked identity: %v", err)
+	}
+	if got, want := providerLogin, first.ProviderUser.Login; got != want {
+		t.Fatalf("provider_login = %q, want %q", got, want)
+	}
+	if got, want := displayName, first.ProviderUser.Name; got != want {
+		t.Fatalf("display_name = %q, want %q", got, want)
+	}
+}
+
 func TestRotateRefreshTokenRotatesCurrentToken(t *testing.T) {
 	t.Parallel()
 

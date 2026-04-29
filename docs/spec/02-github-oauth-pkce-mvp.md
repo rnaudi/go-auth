@@ -428,7 +428,8 @@ The behavioral requirements are:
 - refresh token plaintext is never stored
 - refresh-token rotation makes replay visible
 - replayed refresh tokens revoke the affected token family
-- disabled users and revoked sessions cannot refresh
+- disabled users cannot create new login sessions or refresh existing sessions
+- revoked sessions cannot refresh
 
 The detailed storage model, migration mechanics, cleanup behavior, and database
 engine belong in the persistence spec and implementation designs, not this

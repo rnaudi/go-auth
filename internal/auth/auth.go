@@ -256,6 +256,10 @@ func (s *Service) HandleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		RefreshUntil:     now.Add(s.refreshTokenTTL),
 	}
 	if _, err := s.store.CreateLoginSession(r.Context(), login); err != nil {
+		if errors.Is(err, session.ErrUserDisabled) {
+			writeSafeError(w, http.StatusForbidden)
+			return
+		}
 		writeSafeError(w, http.StatusInternalServerError)
 		return
 	}

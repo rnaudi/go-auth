@@ -28,6 +28,7 @@ const (
 var (
 	ErrRefreshTokenInvalid = errors.New("refresh token invalid")
 	ErrRefreshTokenReplay  = errors.New("refresh token replay")
+	ErrUserDisabled        = errors.New("user disabled")
 )
 
 // A ProviderUser is the external identity linked to a local user.

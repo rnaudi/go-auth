@@ -67,6 +67,8 @@ Current condition:
 - SQLite with `github.com/mattn/go-sqlite3` is the accepted database engine
 - auth storage methods create OAuth flows, consume them once, upsert local
   GitHub identity, and create token sessions
+- disabled local users are rejected before new token-session rows are created
+  during login
 - `docs/spec/02-github-oauth-pkce-mvp.md` names the needed tables at a high
   level, but does not define the full persistence contract
 
