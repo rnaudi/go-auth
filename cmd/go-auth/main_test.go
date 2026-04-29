@@ -121,6 +121,42 @@ func TestRunEventsRejectsInvalidLimit(t *testing.T) {
 	}
 }
 
+func TestRunSchemaVersionRequiresOnlyDatabasePath(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"schema-version"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run schema-version code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if got, want := stdout.String(), "schema_version=4\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+}
+
+func TestRunSchemaVersionRejectsArgs(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"schema-version", "-json"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run schema-version code = %d, want 2", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "usage: go-auth") {
+		t.Fatalf("stderr = %q, want usage", stderr.String())
+	}
+}
+
 func TestRunRevokeUserSessionsRequiresOnlyDatabasePath(t *testing.T) {
 	t.Parallel()
 

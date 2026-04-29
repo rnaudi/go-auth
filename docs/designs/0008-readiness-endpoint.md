@@ -232,8 +232,9 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 ## Open Questions
 
-- Should the storage readiness check remain a simple ping, or should it later
-  verify migration version once a migration-status command exists?
+- Should the storage readiness check remain a simple ping, or should a later
+  authenticated operator surface expose migration diagnostics separately from
+  `go-auth schema-version`?
 - Should future deployment docs recommend separate liveness and readiness probe
   intervals?
 

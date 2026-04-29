@@ -136,8 +136,9 @@ Implemented access-token validation flow:
 
 Implemented responsibility: process startup, dependency wiring, the default
 HTTP server command, and local storage operator commands such as
-`go-auth cleanup`, `go-auth events`, `go-auth revoke-user-sessions`, and
-`go-auth disable-user` and `go-auth enable-user`.
+`go-auth schema-version`, `go-auth cleanup`, `go-auth events`,
+`go-auth revoke-user-sessions`, `go-auth disable-user`, and
+`go-auth enable-user`.
 
 ### Config Layer
 
@@ -206,6 +207,10 @@ Security constraints are central:
   manager mechanisms
 - health and readiness checks must not disclose secret state
 - failure behavior must be safe and testable
+
+Operators can run `go-auth schema-version` with only `GO_AUTH_DATABASE_PATH`.
+The command runs known migrations and prints the current schema version as a
+single safe aggregate value.
 
 Operators can run `go-auth cleanup` with only `GO_AUTH_DATABASE_PATH`. Cleanup
 applies fixed MVP retention windows once, prints aggregate deletion counts, and

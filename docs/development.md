@@ -172,6 +172,15 @@ Start the HTTP server with no command arguments:
 go-auth
 ```
 
+Read the current SQLite schema version with only `GO_AUTH_DATABASE_PATH` set:
+
+```bash
+go-auth schema-version
+```
+
+The command opens SQLite, runs migrations, and prints only
+`schema_version=<number>`.
+
 Run one storage cleanup pass with only `GO_AUTH_DATABASE_PATH` set:
 
 ```bash

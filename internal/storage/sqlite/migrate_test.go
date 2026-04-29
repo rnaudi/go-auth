@@ -72,6 +72,43 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestSchemaVersionReportsZeroBeforeMigrations(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "go-auth-test.db")
+	store, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+
+	version, err := store.SchemaVersion(t.Context())
+	if err != nil {
+		t.Fatalf("SchemaVersion() error = %v", err)
+	}
+	if got, want := version, 0; got != want {
+		t.Fatalf("SchemaVersion() = %d, want %d", got, want)
+	}
+}
+
+func TestSchemaVersionReportsCurrentMigration(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+
+	version, err := store.SchemaVersion(t.Context())
+	if err != nil {
+		t.Fatalf("SchemaVersion() error = %v", err)
+	}
+	if got, want := version, migrations[len(migrations)-1].version; got != want {
+		t.Fatalf("SchemaVersion() = %d, want %d", got, want)
+	}
+}
+
 func TestMigrateAddsCSRFTokenHash(t *testing.T) {
 	t.Parallel()
 

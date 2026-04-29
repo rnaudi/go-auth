@@ -442,7 +442,8 @@ migrations, as recorded in `docs/designs/0002-sqlite-persistence.md`.
 
 Migration requirements:
 
-- schema version is visible to operators and tests
+- schema version is visible to operators and tests through
+  `go-auth schema-version` and the SQLite storage API
 - migrations run deterministically in CI
 - migrations are idempotent only when the selected tool requires it
 - destructive migrations require an explicit data-retention and rollback plan

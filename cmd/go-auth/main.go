@@ -38,6 +38,12 @@ func main() {
 func run(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
+		case "schema-version":
+			if len(args) != 1 {
+				usage(stderr)
+				return 2
+			}
+			return runSchemaVersion(ctx, lookup, stdout, stderr)
 		case "cleanup":
 			if len(args) != 1 {
 				usage(stderr)
@@ -61,7 +67,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N] | disable-user -user-id USER_ID | enable-user -user-id USER_ID | revoke-user-sessions -user-id USER_ID]")
+	fmt.Fprintln(w, "usage: go-auth [schema-version | cleanup | events [-limit N] | disable-user -user-id USER_ID | enable-user -user-id USER_ID | revoke-user-sessions -user-id USER_ID]")
 }
 
 func runServer(ctx context.Context, lookup func(string) (string, bool), stderr io.Writer) int {
@@ -104,6 +110,37 @@ func runServer(ctx context.Context, lookup func(string) (string, bool), stderr i
 
 	if err := serve(ctx, server); err != nil {
 		fmt.Fprintf(stderr, "go-auth: serve http: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runSchemaVersion(ctx context.Context, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	cfg, err := config.LoadStorage(lookup)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: %v\n", err)
+		return 2
+	}
+
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: open storage: %v\n", err)
+		return 1
+	}
+	defer closeStore(store, stderr)
+
+	if err := store.Migrate(ctx); err != nil {
+		fmt.Fprintf(stderr, "go-auth: migrate storage: %v\n", err)
+		return 1
+	}
+
+	version, err := store.SchemaVersion(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: read schema version: %v\n", err)
+		return 1
+	}
+	if _, err := fmt.Fprintf(stdout, "schema_version=%d\n", version); err != nil {
+		fmt.Fprintf(stderr, "go-auth: write schema version: %v\n", err)
 		return 1
 	}
 	return 0

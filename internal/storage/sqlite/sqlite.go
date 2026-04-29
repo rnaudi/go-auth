@@ -51,6 +51,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return migrate(ctx, s.db)
 }
 
+// SchemaVersion returns the highest applied schema migration version.
+func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
+	return schemaVersion(ctx, s.db)
+}
+
 // Ready reports whether the store can reach SQLite.
 func (s *Store) Ready(ctx context.Context) error {
 	if err := s.db.PingContext(ctx); err != nil {

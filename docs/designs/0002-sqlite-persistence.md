@@ -224,7 +224,8 @@ This design no longer fits if:
 
 - PostgreSQL design if deployment needs outgrow SQLite.
 - Backup and restore runbook.
-- Operator-facing migration status command.
+- Expanded migration status, if operators need pending migration names,
+  timestamps, or repair workflow beyond `go-auth schema-version`.
 
 ## References
 

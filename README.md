@@ -11,7 +11,8 @@ The implemented surface is intentionally small:
 - `GET /login/github/callback`
 - `POST /session/refresh`
 - `DELETE /session`
-- a thin `go-auth` command with `go-auth cleanup`, `go-auth events`,
+- a thin `go-auth` command with `go-auth schema-version`, `go-auth cleanup`,
+  `go-auth events`,
   `go-auth revoke-user-sessions`, `go-auth disable-user`, and
   `go-auth enable-user`
 - standard-library HTTP integration tests with a fake GitHub provider
@@ -26,6 +27,7 @@ The current first auth slice focuses on:
 - opaque access-token validation through the auth service boundary
 - refresh-token replay events without token material
 - fixed-window lifecycle cleanup for inactive auth rows
+- local operator schema-version visibility
 - bounded local inspection of safe session events
 - local operator revocation for all sessions owned by one local user
 - local operator disablement for one local user
