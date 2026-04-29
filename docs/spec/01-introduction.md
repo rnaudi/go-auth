@@ -20,7 +20,7 @@ database-backed sessions, and token rotation before expanding.
 
 ## Scope
 
-This specification covers the first milestone behavior:
+This specification covers the current first-slice behavior:
 
 - starting a GitHub OAuth login
 - validating OAuth callback state and PKCE
@@ -54,14 +54,14 @@ This specification covers the first milestone behavior:
 
 ## Conformance
 
-A conforming first-milestone implementation provides the documented GitHub OAuth
+A conforming first-slice implementation provides the documented GitHub OAuth
 flow, preserves secret-handling constraints, persists the required local state,
 and includes tests for PKCE, state validation, token rotation, and safe failure
 behavior.
 
 ## Document Status
 
-Early draft. The proposed first-milestone behavior is defined in
+Draft. The first-slice behavior is defined in
 `docs/spec/02-github-oauth-pkce-mvp.md`. Product direction and candidate future
 command families are defined in `docs/spec/03-product-direction.md`.
 

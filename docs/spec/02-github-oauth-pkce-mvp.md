@@ -29,10 +29,10 @@ first-party token issuance.
 
 Draft.
 
-This RFD-style spec defines the proposed first product milestone and preserves
-the repo's spec-first state. It supersedes the earlier service-token-only
-direction for the first milestone, but it does not claim any implementation
-exists.
+This RFD-style spec defines the first product slice and the behavior current
+and future implementations must preserve. It supersedes the earlier
+service-token-only direction for the first slice. The current implementation
+state is recorded below in "Standard and Current Condition".
 
 - Authors: arnau.diaz
 - Discussion: none yet
@@ -60,7 +60,7 @@ The MVP supports one login provider: GitHub.
 
 The GitHub integration should be concrete. Do not introduce a provider
 abstraction until a second provider creates real duplication. The first
-milestone should make the GitHub protocol steps readable from local context.
+slice should make the GitHub protocol steps readable from local context.
 
 ### Require Authorization Code Flow with PKCE
 
@@ -96,7 +96,8 @@ hash of the token, never the token value.
 
 The refresh token must contain enough random entropy that a standard-library
 cryptographic hash is acceptable for lookup. If implementation later needs a
-different primitive, that decision belongs in an ADR before code lands.
+different primitive, that decision belongs in an ADR before implementation
+changes land.
 
 ### Keep the MVP Outside OIDC Provider Scope
 
@@ -135,7 +136,7 @@ The implementation should follow the standard-library quality bar:
 
 ## Context
 
-The project needs a useful authentication milestone before it grows token
+The project needs a useful authentication slice before it grows token
 formats, password auth, admin operations, provider abstractions, or API-client
 flows. GitHub OAuth is a narrow first slice because it delegates primary
 identity proofing to a real provider while forcing `go-auth` to define its
@@ -175,7 +176,7 @@ Standard condition:
 
 Current condition:
 
-- the repo has an initial GitHub OAuth start and callback implementation
+- the repo has an initial GitHub login and callback implementation
 - a Go module, `GET /healthz`, and SQLite persistence exist
 - the callback creates local user/account rows, token-session rows, and
   credential cookies
@@ -418,7 +419,7 @@ The behavioral requirements are:
 
 The detailed storage model, migration mechanics, cleanup behavior, and database
 engine belong in the persistence spec and implementation designs, not this
-milestone spec.
+MVP spec.
 
 ## GitHub Identity Mapping
 
@@ -507,7 +508,7 @@ frameworks.
 
 Behavioral coverage must include:
 
-- login start and callback behavior
+- GitHub login and callback behavior
 - state and PKCE validation
 - redirect-target rejection
 - GitHub identity mapping by numeric user ID
@@ -543,10 +544,10 @@ Detailed validation mechanics belong in implementation design.
 
 ## Options Considered
 
-| Option | Benefits | Costs / Risks | Draft determination |
+| Option | Benefits | Costs / Risks | Determination |
 | --- | --- | --- | --- |
 | GitHub OAuth + PKCE first | Useful MVP, real identity provider, exercises DB/session design | Requires DB and provider fixtures | Preferred |
-| Service-token issuer first | Smallest implementation | Does not validate login or user model needs | Superseded by this draft |
+| Service-token issuer first | Smallest implementation | Does not validate login or user model needs | Superseded by this slice |
 | Password auth first | No external provider dependency | Requires password lifecycle, reset, abuse, and storage design | Reject for MVP |
 | Full OIDC provider first | Standards-oriented from day one | Large compatibility and security surface | Reject for MVP |
 

@@ -6,7 +6,7 @@ authors: ["arnau.diaz"]
 tags: ["auth", "oauth", "pkce", "github", "testing"]
 created: 2026-04-28
 accepted: 2026-04-28
-implemented:
+implemented: 2026-04-28
 superseded-by:
 ---
 
@@ -28,7 +28,7 @@ real SQLite storage semantics.
 
 ## Context
 
-The first milestone makes `go-auth` an OAuth client and local session issuer.
+The first slice makes `go-auth` an OAuth client and local session issuer.
 The product behavior is described across these specs:
 
 - `docs/spec/02-github-oauth-pkce-mvp.md`
@@ -37,7 +37,7 @@ The product behavior is described across these specs:
 - `docs/spec/06-refresh-token-rotation-and-replay.md`
 - `docs/spec/07-access-token-format.md`
 
-The repository has an initial GitHub OAuth start and callback implementation.
+The repository has an initial GitHub login and callback implementation.
 A Go module, `go-auth` command, `GET /healthz`, login/session routes, SQLite
 persistence, refresh-token rotation, browser logout, and HTTP
 integration tests now exist. Opaque access-token validation exists through the
@@ -53,7 +53,7 @@ GitHub in normal tests.
 This design owns implementation mechanics that should not be repeated in the
 RFD-style spec: phase order, test harness shape, fake-provider behavior,
 storage contract tests, and unresolved technical choices that must be approved
-before code lands.
+before future implementation changes land.
 
 ## Mental Model
 
@@ -96,8 +96,8 @@ Key invariants:
 - Make HTTP-level integration tests the primary correctness boundary.
 - Keep normal local and CI tests deterministic, secret-free, and network-free.
 - Preserve standard-library-only test style.
-- Identify decisions that must be approved before code lands.
-- Keep future API-client, OAuth authorization-server, and OIDC-provider
+- Identify decisions that must be approved before implementation changes land.
+- Keep future API-client, OAuth authorization-server, and OIDC provider
   behavior out of the MVP.
 
 ### Non-goals
@@ -114,9 +114,14 @@ Key invariants:
 
 Use an integration-first testing strategy for the implementation of spec 02.
 
-The normal test suite should be `go test ./...` once the module exists. It must
-not require real GitHub credentials, real provider calls, external networks, or
-machine-local production state.
+The normal test suite should be:
+
+```bash
+go test -mod=vendor -tags libsqlite3 ./...
+```
+
+It must not require real GitHub credentials, real provider calls, external
+networks, or machine-local production state.
 
 The main suite should exercise the real HTTP handlers with `httptest`:
 
@@ -154,7 +159,7 @@ the HTTP flow:
 - TTL and config validation
 
 An optional live GitHub smoke check may exist later, but it must be explicit,
-manual or opt-in, secret-safe, and excluded from `go test ./...`.
+manual or opt-in, secret-safe, and excluded from the normal test command.
 
 ## Operability and Observability
 
@@ -216,7 +221,7 @@ This design should carry the implementation-specific detail:
 - storage contract tests
 - implementation phase order
 - live GitHub smoke-test policy
-- blocking technical decisions before code lands
+- blocking technical decisions for implementation
 
 ## Alternatives Considered
 
@@ -256,8 +261,8 @@ This design should carry the implementation-specific detail:
 - **Phase 1: Establish the Go skeleton** - create the module, define
   development commands, add config loading, add a thin command entry point, and
   expose `GET /healthz`.
-- **Phase 2: Build the OAuth start and callback path** - implement GitHub start
-  redirect, durable OAuth flow creation, callback validation, fake-provider
+- **Phase 2: Build the GitHub login and callback path** - implement GitHub
+  login redirect, durable OAuth flow creation, callback validation, fake-provider
   token exchange, GitHub identity fetch, user/account upsert, and credential
   cookie issuance.
 - **Phase 3: Build token-session lifecycle** - implement refresh-token hashing,
@@ -275,7 +280,7 @@ Do not defer the fake-GitHub harness or redaction assertions to the end.
 
 These decisions are resolved in `docs/designs/0003-oauth-runtime-decisions.md`:
 
-- PKCE verifier protection between login start and callback
+- PKCE verifier protection between GitHub login and callback
 - default and maximum access-token TTL
 - refresh-token family TTL
 - CSRF construction for refresh and logout
@@ -344,7 +349,7 @@ This design no longer fits if:
 
 - the MVP stops being browser-first
 - token delivery changes from HTTP-only cookies to JSON responses
-- the project becomes an OAuth or OpenID Connect provider
+- the project becomes an OAuth authorization server or OIDC provider
 - first-party services require offline validation of signed access tokens
 - normal tests need real GitHub credentials or external networks
 - storage cannot provide the single-use and single-winner semantics required by
@@ -355,7 +360,7 @@ This design no longer fits if:
 - API-client or CLI token acquisition.
 - Device authorization flow.
 - Signed access tokens and key rotation.
-- OpenID Connect provider behavior.
+- OIDC provider behavior.
 - GitHub organization or team restrictions.
 - User-wide session revocation and account-protection policy.
 - Browser frontend acceptance tests, if a frontend is added.

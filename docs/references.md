@@ -46,7 +46,7 @@ These references point in one direction:
 - [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
   Secret values should live outside source control and application output.
 - [RFC 7662 OAuth 2.0 Token Introspection](https://www.rfc-editor.org/rfc/rfc7662)
-  Useful shape for introspection responses, even though first-milestone tokens
+  Useful shape for introspection responses, even though first-slice tokens
   are not OAuth tokens.
 
 ## Stability, Compatibility, and Dependencies

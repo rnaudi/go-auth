@@ -27,7 +27,7 @@ validation explicit and testable.
 
 ## Status and Discussion
 
-Draft. The first useful slice, GitHub OAuth with PKCE, is proposed in
+Draft. The first useful slice, GitHub OAuth with PKCE, is defined in
 `docs/spec/02-github-oauth-pkce-mvp.md`.
 
 This document defines product direction and candidate features. Convert accepted
@@ -112,12 +112,12 @@ Auth systems often accumulate risky behavior through incremental feature asks:
 ## Non-goals
 
 - Managing, fetching, generating, storing, or rotating secret values in the
-  first milestone.
+  first slice.
 - Becoming a general user directory.
 - Implementing password auth before account lifecycle, storage, and recovery are
   specified.
 - Exposing OAuth authorization-server endpoints from browser-session work.
-- Claiming OAuth authorization-server or OIDC-provider conformance without
+- Claiming OAuth authorization-server or OIDC provider conformance without
   conformance-oriented specs and tests.
 - Uploading local environment or token state to a hosted service.
 
@@ -140,7 +140,7 @@ Auth systems often accumulate risky behavior through incremental feature asks:
 - Refresh token: longer-lived bearer credential stored hashed and rotated.
 - Token ID: server-side token-session identifier.
 
-## Proposed First Slice
+## Current First Slice
 
 The first slice exposes browser login and local session endpoints:
 
@@ -179,18 +179,18 @@ The first slice also includes:
 - OAuth 2.0 token introspection compatibility mode for first-party services
 - user account model
 - password auth with explicit hashing, reset, lockout, and audit policy
-- OAuth authorization-server and OpenID Connect provider behavior
+- OAuth authorization-server and OIDC provider behavior
 - deployment examples for one concrete runtime platform
 
 ## Options Considered
 
 | Option | Benefits | Costs / Risks | Determination |
 | --- | --- | --- | --- |
-| GitHub OAuth + PKCE first | Useful MVP, real provider, exercises DB/session design | Requires provider fixtures and token-session design | Chosen draft direction |
+| GitHub OAuth + PKCE first | Useful MVP, real provider, exercises DB/session design | Requires provider fixtures and token-session design | Chosen first slice |
 | Internal service-token issuer first | Small, standard-library only, easy to test | Avoids user login and DB questions we need to answer | Superseded |
 | JWT first | Familiar ecosystem, many clients | Pulls in compatibility and dependency decisions immediately | Defer until concrete need |
 | User/password auth first | More visibly "auth product" | Requires storage, hashing, recovery, rate limit, audit, and abuse decisions | Rejected for first slice |
-| OAuth/OIDC provider first | Standards-based direction | Large conformance and security surface | Rejected for first slice |
+| OAuth authorization-server / OIDC provider first | Standards-based direction | Large conformance and security surface | Rejected for first slice |
 
 ## Candidate Feature Slices
 

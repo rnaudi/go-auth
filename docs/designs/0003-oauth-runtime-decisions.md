@@ -6,7 +6,7 @@ authors: ["arnau.diaz"]
 tags: ["auth", "oauth", "cookies", "tokens", "csrf"]
 created: 2026-04-28
 accepted: 2026-04-28
-implemented:
+implemented: 2026-04-28
 superseded-by:
 ---
 

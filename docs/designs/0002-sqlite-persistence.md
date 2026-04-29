@@ -6,7 +6,7 @@ authors: ["arnau.diaz"]
 tags: ["database", "sqlite", "persistence", "migrations", "cgo"]
 created: 2026-04-28
 accepted: 2026-04-28
-implemented:
+implemented: 2026-04-28
 superseded-by:
 ---
 

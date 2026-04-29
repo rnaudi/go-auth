@@ -23,9 +23,8 @@ This spec narrows the refresh-token behavior required by
 
 ## Status and Discussion
 
-Draft. This spec is intended to become the implementation contract for refresh
-token lifecycle, replay handling, logout, revocation, and tests in the GitHub
-OAuth + PKCE MVP.
+Draft. This spec is the implementation contract for refresh token lifecycle,
+replay handling, logout, revocation, and tests in the GitHub OAuth + PKCE MVP.
 
 - Authors: arnau.diaz
 - Discussion: none yet
@@ -48,8 +47,8 @@ Refresh tokens therefore need stronger server-side control than access tokens:
 - failure responses and logs must not help an attacker distinguish useful token
   state
 
-The MVP is spec-first. No Go module, service code, database schema, or token
-format exists yet.
+The first GitHub OAuth slice now exists, so this spec should be read as the
+refresh-token contract that implementation and tests must preserve.
 
 ## Standard and Current Condition
 
@@ -73,8 +72,9 @@ Current condition:
 
 - `docs/spec/02-github-oauth-pkce-mvp.md` requires hashed refresh tokens,
   rotation, and replay handling
-- the exact token lifecycle, replay response, event model, and concurrency
-  behavior are not yet specified
+- SQLite-backed refresh-token rotation and replay revocation are implemented
+- browser logout revokes the current token family and clears cookies
+- replay event emission and cleanup policy remain future work
 - implementation guidance requires standard-library-first Go and
   standard-library-only tests by default
 
@@ -89,7 +89,7 @@ Current condition:
 - Define safe suspicious events, errors, and logging.
 - Define concurrency and race behavior for refresh requests.
 - Define standard-library crypto and test constraints.
-- Provide acceptance criteria for future implementation.
+- Provide acceptance criteria for implementation and future refactors.
 
 ## Non-goals
 
@@ -112,8 +112,8 @@ Current condition:
   OAuth prompts.
 - First-party services that trust `go-auth` access tokens.
 - Operators who need safe signals for suspicious refresh-token behavior.
-- Maintainers and security reviewers who need the token lifecycle to be explicit
-  before code exists.
+- Maintainers and security reviewers who need the token lifecycle to remain
+  explicit as code evolves.
 - Future implementers who need testable behavior instead of inventing security
   policy during implementation.
 
@@ -246,9 +246,9 @@ Each individual refresh token also has an expiry no later than the family
 expiry. A refresh request after either expiry is rejected and does not rotate
 the token.
 
-Exact durations are not fixed in this spec. The first implementation must
-choose concrete access-token and refresh-token TTLs before code lands, and must
-test the boundaries with an injected clock rather than wall-clock sleeps.
+Exact durations are not fixed in this spec. The concrete MVP TTLs are recorded
+in `docs/designs/0003-oauth-runtime-decisions.md`. Boundary behavior must be
+tested with an injected clock rather than wall-clock sleeps.
 
 ### Logout
 

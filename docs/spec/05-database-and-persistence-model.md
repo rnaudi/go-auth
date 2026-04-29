@@ -62,7 +62,7 @@ Standard condition:
 
 Current condition:
 
-- the repository has an initial GitHub OAuth start and callback implementation
+- the repository has an initial GitHub login and callback implementation
 - a Go module, `GET /healthz`, and OAuth callback storage methods exist
 - SQLite with `github.com/mattn/go-sqlite3` is the accepted database engine
 - auth storage methods create OAuth flows, consume them once, upsert local
@@ -110,7 +110,8 @@ bearer values.
 - Define expiry, cleanup, and transaction expectations.
 - Preserve security and privacy constraints for token and identity data.
 - Link the conceptual model to the accepted SQLite decision.
-- Define a persistence-focused test strategy for future implementation.
+- Define a persistence-focused test strategy for implementation and future
+  refactors.
 
 ## Non-goals
 
@@ -501,7 +502,7 @@ Test constraints:
 
 ## Acceptance Criteria
 
-- A future implementation can create the five MVP entities: `users`,
+- The implementation creates the five MVP entities: `users`,
   `oauth_accounts`, `oauth_flows`, `token_sessions`, and `refresh_tokens`.
 - Storage constraints prevent duplicate GitHub account links.
 - OAuth flow rows are short-lived and single-use.
@@ -510,7 +511,7 @@ Test constraints:
 - Callback and refresh state changes have clear transaction boundaries.
 - Cleanup behavior is specified for expired flows and sessions.
 - SQLite is used as the first database engine.
-- The migration approach is explicit before code lands.
+- The migration approach is explicit in design and implementation.
 - Security constraints prohibit plaintext bearer values, provider secrets, and
   real protected data in storage, logs, docs, and tests.
 

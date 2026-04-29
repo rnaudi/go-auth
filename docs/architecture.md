@@ -4,8 +4,8 @@
 upstream OAuth providers.
 
 Current state: the first GitHub OAuth slice exists. It has a command layer,
-runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub OAuth
-start and callback routes, SQLite schema migrations, encrypted PKCE verifier
+runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub login
+and callback routes, SQLite schema migrations, encrypted PKCE verifier
 storage, local user/account upsert, and browser credential cookie issuance.
 Refresh-token rotation, replay revocation, and browser logout are implemented.
 Opaque access-token validation exists as an in-process auth service boundary.
@@ -55,7 +55,7 @@ boundaries:
 - storage layer: users, GitHub account links, OAuth flows, and token sessions
 
 The command, config, HTTP, auth, GitHub provider, and SQLite storage boundaries
-exist today for the login start, callback, refresh, logout, and in-process
+exist today for the GitHub login, callback, refresh, logout, and in-process
 access-token validation paths.
 
 ## HTTP Surface
@@ -131,7 +131,7 @@ security mode without printing raw secret values.
 
 ### Auth Layer
 
-Implemented responsibility: orchestrate GitHub OAuth start and callback
+Implemented responsibility: orchestrate GitHub login and callback
 behavior, provider calls, local session creation, refresh-token rotation, CSRF
 proof checking, replay handling, logout, cookie delivery, and in-process
 opaque access-token validation.
@@ -169,8 +169,9 @@ SQLite is the accepted persistence engine. The initial schema creates:
 - token sessions
 - access and refresh token metadata
 
-Any password, multi-provider, OIDC provider, operator revocation, or audit
-model beyond the MVP needs a spec and likely an ADR before implementation.
+Any password, additional upstream provider, OIDC provider, operator revocation,
+or audit model beyond the MVP needs a spec and likely an ADR before
+implementation.
 
 ## Operational Concerns
 
@@ -191,7 +192,7 @@ Operational behavior is not specified yet.
 The deployable unit is the `go-auth` command:
 
 ```bash
-go build -o /tmp/go-auth ./cmd/go-auth
+go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 ```
 
 The build uses `github.com/mattn/go-sqlite3`, so cgo and a C compiler are

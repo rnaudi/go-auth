@@ -18,7 +18,7 @@ flows and issue bearer credentials.
 
 ## Runtime Secrets
 
-The draft first milestone is expected to use runtime secrets such as:
+The current first slice uses runtime secrets such as:
 
 - GitHub OAuth client secret
 - encryption key material for protected OAuth flow state
@@ -52,7 +52,7 @@ Rules:
 
 ## Passwords and User Data
 
-The first milestone may store local users, GitHub account links, OAuth flow
+The current first slice stores local users, GitHub account links, OAuth flow
 state, and token-session state. It does not store passwords, password hashes, or
 general profile data beyond what the approved GitHub OAuth spec requires.
 
@@ -69,9 +69,9 @@ Tests and fixtures in this repository must use synthetic values only. Do not use
 real bearer tokens, signing keys, private URLs, production logs, password
 material, or customer data as test fixtures.
 
-If tests need representative GitHub or identity-provider behavior, use local
-HTTP fixtures or scrubbed synthetic endpoints. Tests must not reach the real
-GitHub network.
+If tests need representative upstream provider behavior, use local HTTP
+fixtures or scrubbed synthetic endpoints. Tests must not reach the real GitHub
+network.
 
 If specs, fixtures, recordings, or datasets contain sensitive information,
 document:

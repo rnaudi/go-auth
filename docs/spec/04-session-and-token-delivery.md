@@ -16,10 +16,10 @@ browser clients with secure, HTTP-only cookies. JSON bearer-token responses are
 not part of the browser login flow and should be deferred until `go-auth`
 specifies a separate API-client or CLI flow.
 
-This choice keeps the first milestone focused on the browser OAuth workflow
+This choice keeps the first slice focused on the browser OAuth workflow
 that GitHub login naturally creates. It reduces token exposure to JavaScript,
 makes refresh behavior server-controlled, and forces the service to define CSRF,
-cookie scope, logout, and local-development behavior before code exists.
+cookie scope, logout, and local-development behavior before the contract grows.
 
 ## Status and Discussion
 
@@ -32,7 +32,7 @@ Draft. This spec narrows the token delivery mode left open by
 
 ## Context
 
-The first milestone creates local users and token sessions after GitHub OAuth
+The first slice creates local users and token sessions after GitHub OAuth
 login. It must decide how the browser receives and presents local credentials.
 The delivery mode changes the security model:
 
@@ -67,7 +67,7 @@ Standard condition:
 
 Current condition:
 
-- the repo has a Go service with GitHub OAuth start and callback routes
+- the repo has a Go service with GitHub login and callback routes
 - the callback issues HTTP-only access and refresh cookies and a readable CSRF
   cookie
 - refresh and logout endpoints are implemented with CSRF proof, refresh-token

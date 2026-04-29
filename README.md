@@ -14,7 +14,7 @@ The implemented surface is intentionally small:
 - standard-library HTTP integration tests with a fake GitHub provider
 - SQLite schema migrations through `database/sql` and `go-sqlite3`
 
-The draft first auth milestone focuses on:
+The current first auth slice focuses on:
 
 - GitHub OAuth 2.0 Authorization Code flow with PKCE
 - local user and GitHub account records
@@ -57,7 +57,7 @@ Start with:
 - `AGENTS.md` for the project lifecycle and agent entry point
 - `docs/development.md` for Go commands
 - `docs/architecture.md` for the system shape
-- `docs/spec/02-github-oauth-pkce-mvp.md` for draft first-milestone behavior
+- `docs/spec/02-github-oauth-pkce-mvp.md` for current first-slice behavior
 - `docs/notes/2026-04-27-stdlib-quality-bar.md` for the code and test quality
   bar
 
@@ -69,6 +69,7 @@ The default workflow remains:
 Current local checks:
 
 ```bash
+go fmt ./...
 go test -mod=vendor -tags libsqlite3 ./...
 go vet -mod=vendor -tags libsqlite3 ./...
 go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth

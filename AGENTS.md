@@ -3,17 +3,18 @@
 This repository contains `go-auth`, a Go HTTP service installed as the
 `go-auth` command.
 
-`go-auth` is a planned authentication foundation. The draft first milestone is
-a GitHub OAuth 2.0 Authorization Code + PKCE login flow that creates local user
-identity and first-party token sessions. The first milestone is intentionally
-narrow: no password storage, OAuth authorization-server behavior, OpenID
-Connect provider behavior, or secret management.
+`go-auth` is an authentication foundation for signing users in through upstream
+OAuth providers. The current first slice is a GitHub OAuth 2.0 Authorization
+Code + PKCE login flow that creates local user identity and first-party token
+sessions. The first slice is intentionally narrow: no password storage, OAuth
+authorization-server behavior, OpenID Connect provider behavior, or secret
+management.
 
 ## Purpose
 
 This repo exists to hold:
 
-- the future Go service implementation
+- the Go service implementation
 - a start-of-session contract for agents
 - reusable process docs
 - workflow adapters for concrete tools
@@ -55,7 +56,7 @@ Project-specific context:
 - bootstrap contract: `workflows/bootstrap.md`
 - CI and quality gates: `workflows/ci.md`
 - security and secret handling: `docs/security.md`
-- draft first milestone behavior: `docs/spec/02-github-oauth-pkce-mvp.md`
+- current first-slice behavior: `docs/spec/02-github-oauth-pkce-mvp.md`
 - standard-library quality bar:
   `docs/notes/2026-04-27-stdlib-quality-bar.md`
 
@@ -125,7 +126,7 @@ agent must run the applicable quality gates:
 - mechanical gate for documentation-only work: review changed docs and check
   that specs do not claim implementation status prematurely
 - mechanical gate for future Go changes: define the real local commands in
-  `docs/development.md` before code lands
+  `docs/development.md` before implementation lands
 - Go style gate for Go changes: `docs/go.md`
 - testing gate for test changes or missing tests: `docs/testing.md`
 - documentation gate for prose, comments, specs, or ADRs:

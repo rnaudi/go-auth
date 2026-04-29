@@ -4,7 +4,7 @@ This project is `go-auth`, an early Go authentication product.
 
 Current state: the first GitHub OAuth slice exists. It provides a `go-auth`
 command, runtime auth configuration, HTTP server wiring, `GET /healthz`,
-GitHub OAuth start and callback routes, SQLite schema migrations, encrypted
+GitHub login and callback routes, SQLite schema migrations, encrypted
 PKCE verifier storage, local user/account upsert, and browser credential
 cookie issuance. Refresh-token rotation, replay revocation, and browser logout
 are implemented. Opaque access-token validation exists as an in-process auth
@@ -52,7 +52,7 @@ go vet -mod=vendor -tags libsqlite3 ./...
 ## Format
 
 ```bash
-gofmt -w cmd internal
+go fmt ./...
 ```
 
 ## Fast Feedback Loop
@@ -106,7 +106,7 @@ For documentation-only changes:
 
 For current Go changes:
 
-- `gofmt -w cmd internal`
+- `go fmt ./...`
 - `go test -mod=vendor -tags libsqlite3 ./...`
 - `go vet -mod=vendor -tags libsqlite3 ./...`
 - `go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth`

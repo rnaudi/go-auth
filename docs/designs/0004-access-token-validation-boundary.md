@@ -30,10 +30,10 @@ equivalent `go-auth` boundary, but it also says the service-to-`go-auth`
 authentication mechanism must be specified before an HTTP endpoint is
 implemented.
 
-The current MVP already issues opaque access tokens, stores only hashes, and
-revokes access tokens when the token session is revoked. The missing behavior
-is a validation boundary that can answer whether a presented access token is
-active without exposing token existence for inactive credentials.
+The current MVP issues opaque access tokens, stores only hashes, revokes access
+tokens when the token session is revoked, and includes a validation boundary
+that can answer whether a presented access token is active without exposing
+token existence for inactive credentials.
 
 ## Decision
 

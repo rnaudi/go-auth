@@ -3,8 +3,8 @@
 This file describes the fresh-checkout setup path for `go-auth`.
 
 Current state: the first GitHub OAuth slice exists. It builds a `go-auth`
-command with `GET /healthz`, GitHub OAuth start and callback routes, SQLite
-schema migrations, and HTTP integration tests with a fake GitHub provider.
+command with `GET /healthz`, GitHub login and callback routes, SQLite schema
+migrations, and HTTP integration tests with a fake GitHub provider.
 
 ## Required Tools
 
@@ -62,7 +62,7 @@ For documentation-only changes:
 
 For code changes:
 
-- `gofmt -w cmd internal`
+- `go fmt ./...`
 - `go test -mod=vendor -tags libsqlite3 ./...`
 - `go vet -mod=vendor -tags libsqlite3 ./...`
 - `go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth`

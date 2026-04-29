@@ -21,8 +21,8 @@ contracts before implementation.
 
 ## Status and Discussion
 
-Draft. This spec proposes the access-token format for the first GitHub OAuth +
-PKCE milestone.
+Draft. This spec defines the access-token format for the first GitHub OAuth +
+PKCE slice.
 
 - Authors: arnau.diaz
 - Discussion: none yet
@@ -55,7 +55,7 @@ Standard condition:
 
 Current condition:
 
-- a Go module, `GET /healthz`, and GitHub OAuth callback exist
+- a Go module, `GET /healthz`, and GitHub login/callback routes exist
 - SQLite is the accepted database engine
 - callback creates opaque access-token values and stores access-token hashes
 - the auth service exposes in-process opaque access-token validation
@@ -323,7 +323,7 @@ token values from malformed secret material in a way that helps token probing.
 
 ## Test Expectations
 
-Future implementation must include standard-library-only tests for:
+Implementation and future refactors must keep standard-library-only tests for:
 
 - access-token issuance produces a non-empty bearer value and stores only its
   hash
