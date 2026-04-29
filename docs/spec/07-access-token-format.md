@@ -14,9 +14,9 @@ discussion = ""
 `go-auth` should issue short-lived first-party access tokens after a successful
 GitHub OAuth + PKCE login. For the MVP, the preferred access-token format is an
 opaque, high-entropy bearer token backed by a database token-session record and
-validated through a `go-auth` boundary. HTTP introspection and signed
-self-contained tokens remain future options, but they require stronger service
-authentication, key-rotation, claim, revocation, and service-validation
+validated through a `go-auth` boundary. OAuth-standard introspection and signed
+self-contained tokens remain future options, but they require stronger
+compatibility, key-rotation, claim, revocation, and service-validation
 contracts before implementation.
 
 ## Status and Discussion
@@ -59,8 +59,10 @@ Current condition:
 - SQLite is the accepted database engine
 - callback creates opaque access-token values and stores access-token hashes
 - the auth service exposes in-process opaque access-token validation
-- no HTTP introspection endpoint, signing key contract, or downstream
-  validation package exists
+- first-party HTTP validation is exposed through
+  `POST /access-token/validate` when a service token is configured
+- no OAuth-standard HTTP introspection endpoint, signing key contract, or
+  downstream validation package exists
 - `docs/spec/02-github-oauth-pkce-mvp.md` requires local access and refresh
   token issuance but does not choose the access-token format
 - project guidance requires standard-library-first production code and
@@ -192,8 +194,9 @@ Revocation must not require waiting for access-token expiry.
 ### Validation Boundary
 
 First-party services validate opaque tokens through a `go-auth` validation
-boundary. The MVP implements an in-process auth service boundary and defers
-HTTP introspection until service-to-`go-auth` authentication is specified.
+boundary. The MVP implements an in-process auth service boundary and the
+project-owned `POST /access-token/validate` HTTP endpoint specified in
+`docs/designs/0016-first-party-access-token-validation-endpoint.md`.
 
 The MVP validation result should expose only safe validation facts:
 
@@ -208,8 +211,9 @@ Inactive responses must not reveal whether the token was malformed, unknown,
 expired, or revoked unless an operator-only surface explicitly needs that
 distinction.
 
-The service-to-`go-auth` authentication mechanism for HTTP introspection is not
-defined here. It must be specified before an HTTP endpoint is implemented.
+The HTTP validation endpoint uses a separate service bearer token for
+service-to-`go-auth` authentication. It is not an OAuth-standard introspection
+endpoint.
 
 ### Service Validation
 
@@ -383,12 +387,8 @@ or overly specific inactive-token responses.
 
 ## Open Questions
 
-- What authenticates first-party services to a future HTTP introspection
-  endpoint?
-- Can first-party services cache introspection results, and what maximum cache
+- Can first-party services cache validation results, and what maximum cache
   duration is acceptable for revocation?
-- Should token IDs be externally visible in future HTTP introspection responses,
-  or limited to operator/audit surfaces?
 - Should revocation apply only to a token session, or should individual access
   token revocation be supported?
 - What scopes or permissions, if any, belong in MVP token validation responses?

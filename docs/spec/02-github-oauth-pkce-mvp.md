@@ -49,7 +49,8 @@ The public HTTP surface should use login and session language because the
 service receives upstream GitHub login and creates local sessions. It must not
 expose `/oauth2/auth`, `/oauth2/token`, `/oauth2/revoke`,
 `/oauth2/introspect`, OIDC discovery, JWKS, or similar authorization-server
-endpoints as part of this work.
+endpoints as part of this work. First-party token validation uses the
+project-owned `POST /access-token/validate` endpoint instead.
 
 This keeps the first slice useful without pretending `go-auth` is an OAuth or
 OIDC provider.
@@ -210,6 +211,7 @@ Current condition:
 - OpenID Connect provider behavior.
 - OAuth-standard authorization, token, revocation, introspection, discovery, or
   JWKS endpoints.
+- RFC 7662 token introspection compatibility.
 - OIDC ID tokens.
 - JWT/JWKS/discovery endpoints, unless a future token-format decision requires
   one explicitly.

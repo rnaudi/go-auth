@@ -102,9 +102,14 @@ func runServer(ctx context.Context, lookup func(string) (string, bool), stderr i
 		return 2
 	}
 
+	handler := httpserver.New(httpserver.Config{
+		Auth:             authService,
+		Ready:            store.Ready,
+		ServiceTokenHash: cfg.ServiceTokenHash,
+	})
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpserver.New(httpserver.Config{Auth: authService, Ready: store.Ready}),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

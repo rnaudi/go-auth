@@ -1,9 +1,12 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/rnaudi/go-auth/internal/secret"
 )
 
 func TestLoadUsesDefaults(t *testing.T) {
@@ -25,6 +28,9 @@ func TestLoadUsesDefaults(t *testing.T) {
 	}
 	if got, want := len(cfg.EncryptionKey), 32; got != want {
 		t.Fatalf("EncryptionKey length = %d, want %d", got, want)
+	}
+	if len(cfg.ServiceTokenHash) != 0 {
+		t.Fatalf("ServiceTokenHash length = %d, want 0", len(cfg.ServiceTokenHash))
 	}
 }
 
@@ -151,6 +157,30 @@ func TestLoadRejectsInvalidEncryptionKeyWithoutEchoingValue(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("error %q contains secret value", err.Error())
+	}
+}
+
+func TestLoadHashesServiceToken(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Load(testEnv(map[string]string{"GO_AUTH_SERVICE_TOKEN": "test-service-token"}).lookup)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if want := secret.Hash("test-service-token"); !bytes.Equal(cfg.ServiceTokenHash, want) {
+		t.Fatalf("ServiceTokenHash = %x, want %x", cfg.ServiceTokenHash, want)
+	}
+}
+
+func TestLoadRejectsEmptyServiceToken(t *testing.T) {
+	t.Parallel()
+
+	_, err := Load(testEnv(map[string]string{"GO_AUTH_SERVICE_TOKEN": "  "}).lookup)
+	if err == nil {
+		t.Fatal("Load() error = nil, want non-nil")
+	}
+	if got, want := err.Error(), "GO_AUTH_SERVICE_TOKEN must not be empty"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
 	}
 }
 

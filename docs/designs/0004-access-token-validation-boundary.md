@@ -19,8 +19,8 @@ Accepted.
 ## Summary
 
 Implement MVP access-token validation as an in-process `go-auth` service
-boundary backed by SQLite. Defer HTTP introspection until the project specifies
-how first-party services authenticate to `go-auth`.
+boundary backed by SQLite. HTTP validation is handled separately by
+`docs/designs/0016-first-party-access-token-validation-endpoint.md`.
 
 ## Context
 
@@ -67,10 +67,9 @@ Validation checks:
 
 On successful validation, SQLite updates `access_tokens.last_validated_at`.
 
-No HTTP introspection route is added in this design. No new runtime service
-secret is added. A future HTTP introspection endpoint needs a separate spec or
-design that chooses service authentication, response compatibility, and cache
-rules.
+No HTTP validation route is added in this design. No runtime service secret is
+added here. Design 0016 adds the first-party HTTP validation endpoint and its
+service authentication contract.
 
 ## Rationale
 
@@ -79,15 +78,15 @@ inventing service-to-service authentication prematurely. It also keeps the MVP
 standard-library shaped: token values remain opaque, validation is one storage
 lookup, and tests can exercise the real SQLite state transitions.
 
-Deferring HTTP introspection keeps the service from shipping an unauthenticated
-token oracle or a rushed shared-secret contract. A local boundary is enough for
-the current repository to prove issuance, expiry, revocation, and disabled-user
-behavior.
+Deferring HTTP validation in this slice keeps the service from shipping an
+unauthenticated token oracle or a rushed shared-secret contract. Design 0016
+later adds a service-token protected project-owned endpoint; OAuth-standard
+introspection remains deferred.
 
 ## Consequences
 
-- First-party services outside the `go-auth` process still need a later HTTP or
-  package distribution contract.
+- First-party services outside the `go-auth` process use the later HTTP
+  contract in Design 0016.
 - The MVP can validate token state for internal callers and tests without
   parsing token values.
 - Access-token validation has no cache in this slice.
@@ -99,5 +98,6 @@ behavior.
 - `docs/spec/07-access-token-format.md`
 - `docs/spec/02-github-oauth-pkce-mvp.md`
 - `docs/designs/0003-oauth-runtime-decisions.md`
+- `docs/designs/0016-first-party-access-token-validation-endpoint.md`
 - `docs/security.md`
 - `docs/testing.md`

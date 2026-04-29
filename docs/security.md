@@ -22,6 +22,7 @@ The current first slice uses runtime secrets such as:
 
 - GitHub OAuth client secret
 - encryption key material for protected OAuth flow state
+- service token material for first-party HTTP access-token validation
 - future token signing or token-session secret material, if signed tokens are
   chosen later
 
@@ -44,6 +45,7 @@ Issued tokens are bearer credentials. Treat them as sensitive.
 Rules:
 
 - do not log request or response bodies for token endpoints
+- do not log service-token values used to call first-party validation endpoints
 - do not commit issued tokens as fixtures
 - use short TTLs by default
 - validate token-session state before trusting credentials

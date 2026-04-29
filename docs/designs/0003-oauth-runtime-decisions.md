@@ -38,8 +38,8 @@ Use these runtime defaults and contracts for the MVP:
 - Refresh and logout CSRF: require the `go_auth_csrf` cookie value to be echoed
   in `X-CSRF-Token`, and verify it against the token-session hash.
 - Access-token validation: issue opaque database-backed access tokens and use
-  an in-process validation boundary for the MVP. HTTP introspection is
-  deferred.
+  an in-process validation boundary for the MVP. Project-owned HTTP validation
+  is covered by Design 0016; OAuth-standard introspection remains deferred.
 
 ## Rationale
 
@@ -55,8 +55,8 @@ browser code can echo it in a header without exposing the bearer credentials.
 Its path is `/` so application code outside `/session` can read it; the
 refresh bearer cookie remains path-scoped to the token endpoints.
 
-Deferring HTTP introspection keeps the first implementation focused on the
-browser OAuth flow while preserving the opaque database-backed token format
+Deferring OAuth-standard introspection keeps the first implementation focused on
+the browser OAuth flow while preserving the opaque database-backed token format
 chosen in `docs/spec/07-access-token-format.md`.
 
 ## Consequences

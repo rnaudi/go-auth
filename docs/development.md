@@ -9,8 +9,8 @@ encrypted PKCE verifier storage, local user/account upsert, and browser
 credential cookie issuance. Refresh-token rotation, replay revocation, browser
 logout, lifecycle cleanup, session-event inspection, and user-session operator
 revocation are implemented. Opaque access-token validation exists as an
-in-process auth service boundary. HTTP introspection remains a future slice
-governed by the specs and design docs.
+in-process auth service boundary and as a first-party HTTP validation endpoint
+when `GO_AUTH_SERVICE_TOKEN` is configured.
 
 ## Toolchain
 
@@ -76,6 +76,7 @@ GO_AUTH_PUBLIC_ORIGIN=http://localhost:8080 \
 GO_AUTH_GITHUB_CLIENT_ID=<github-oauth-client-id> \
 GO_AUTH_GITHUB_CLIENT_SECRET=<github-oauth-client-secret> \
 GO_AUTH_ENCRYPTION_KEY=<base64-32-byte-key> \
+GO_AUTH_SERVICE_TOKEN=<high-entropy-service-token> \
 GO_AUTH_COOKIE_SECURE=false \
 go run -mod=vendor -tags libsqlite3 ./cmd/go-auth
 ```
@@ -158,6 +159,8 @@ Current runtime variables:
 - `GO_AUTH_GITHUB_CLIENT_SECRET`: GitHub OAuth app client secret
 - `GO_AUTH_ENCRYPTION_KEY`: base64-encoded 32-byte key for protected OAuth
   flow material
+- `GO_AUTH_SERVICE_TOKEN`: optional high-entropy bearer secret for trusted
+  first-party services calling `POST /access-token/validate`
 - `GO_AUTH_COOKIE_SECURE`: optional boolean, default `true`; set `false` only
   for local HTTP development with `GO_AUTH_PUBLIC_ORIGIN` set to `http` and a
   localhost or loopback host

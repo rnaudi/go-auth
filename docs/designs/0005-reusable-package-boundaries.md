@@ -215,8 +215,9 @@ Rejected. Keep these details in `internal/auth` until reuse proves a package.
 
 ## Open Questions
 
-- Should a future HTTP introspection endpoint live under `internal/session` or
-  remain an `internal/auth` orchestration concern?
+- Should a future OAuth-compatible introspection endpoint become a separate
+  HTTP boundary, or should `go-auth` continue exposing only project-owned
+  validation endpoints?
 - Should provider-independent identity types grow out of `internal/session`
   after a second provider exists?
 
@@ -234,7 +235,8 @@ This design is drifting if:
 
 - Add a second-provider design before introducing provider-independent OAuth
   abstractions.
-- Add HTTP introspection only after service authentication is specified.
+- Add OAuth-compatible introspection only if a future spec accepts
+  authorization-server compatibility.
 
 ## References
 

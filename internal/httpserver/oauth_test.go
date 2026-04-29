@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"github.com/rnaudi/go-auth/internal/auth"
+	"github.com/rnaudi/go-auth/internal/secret"
 	"github.com/rnaudi/go-auth/internal/session"
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
+
+const testServiceToken = "test-service-token"
 
 func TestGitHubOAuthLoginFlow(t *testing.T) {
 	t.Parallel()
@@ -387,6 +390,97 @@ func TestOAuthAccessTokenValidationUsesIssuedCookie(t *testing.T) {
 	}
 }
 
+func TestAccessTokenValidateEndpointAcceptsIssuedCookie(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	res := env.accessTokenValidateRequest(t, testServiceToken, login.access.Value)
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusOK; got != want {
+		t.Fatalf("validate status = %d, want %d", got, want)
+	}
+	if got, want := res.Header.Get("Cache-Control"), "no-store"; got != want {
+		t.Fatalf("Cache-Control = %q, want %q", got, want)
+	}
+	if got, want := res.Header.Get("Content-Type"), "application/json"; got != want {
+		t.Fatalf("Content-Type = %q, want %q", got, want)
+	}
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read validate body: %v", err)
+	}
+	assertDoesNotContainTokenPrefix(t, string(body))
+	for _, secretValue := range []string{login.access.Value, testServiceToken} {
+		if strings.Contains(string(body), secretValue) {
+			t.Fatalf("validate response contains secret value")
+		}
+	}
+
+	var got accessTokenValidateResponse
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode validate response: %v", err)
+	}
+	if !got.Active {
+		t.Fatal("validate response Active = false, want true")
+	}
+	if got.UserID == "" || got.SessionID == "" || got.AccessTokenID == "" || got.ExpiresAt == "" {
+		t.Fatalf("validate response = %+v, want active metadata", got)
+	}
+}
+
+func TestAccessTokenValidateEndpointReturnsInactiveWithoutDetails(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+
+	res := env.accessTokenValidateRequest(t, testServiceToken, "not-an-access-token")
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusOK; got != want {
+		t.Fatalf("validate status = %d, want %d", got, want)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read validate body: %v", err)
+	}
+	if got, want := string(body), "{\"active\":false}\n"; got != want {
+		t.Fatalf("validate body = %q, want %q", got, want)
+	}
+	for _, secretValue := range []string{"not-an-access-token", testServiceToken} {
+		if strings.Contains(string(body), secretValue) {
+			t.Fatalf("validate response contains secret value")
+		}
+	}
+}
+
+func TestAccessTokenValidateEndpointRequiresServiceToken(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	res := env.accessTokenValidateRequest(t, "wrong-service-token", login.access.Value)
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusUnauthorized; got != want {
+		t.Fatalf("validate status = %d, want %d", got, want)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("read validate body: %v", err)
+	}
+	assertDoesNotContainTokenPrefix(t, string(body))
+	for _, secretValue := range []string{login.access.Value, "wrong-service-token", testServiceToken} {
+		if strings.Contains(string(body), secretValue) {
+			t.Fatalf("validate error response contains secret value")
+		}
+	}
+}
+
 type oauthTestEnv struct {
 	server  *httptest.Server
 	client  *http.Client
@@ -446,7 +540,7 @@ func newOAuthTestEnvWithConfig(t *testing.T, publicOrigin string, cookieSecure b
 		t.Fatalf("auth.New() error = %v", err)
 	}
 
-	server := httptest.NewServer(New(Config{Auth: service}))
+	server := httptest.NewServer(New(Config{Auth: service, ServiceTokenHash: secret.Hash(testServiceToken)}))
 	t.Cleanup(server.Close)
 
 	client := server.Client()
@@ -541,6 +635,27 @@ func (e *oauthTestEnv) sessionRequestWithOrigin(t *testing.T, method, path strin
 	res, err := e.client.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s error = %v", method, path, err)
+	}
+	return res
+}
+
+func (e *oauthTestEnv) accessTokenValidateRequest(t *testing.T, serviceToken, accessToken string) *http.Response {
+	t.Helper()
+
+	data, err := json.Marshal(accessTokenValidateRequest{AccessToken: accessToken})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/access-token/validate", bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+serviceToken)
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := e.client.Do(req)
+	if err != nil {
+		t.Fatalf("POST /access-token/validate error = %v", err)
 	}
 	return res
 }

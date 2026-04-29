@@ -9,6 +9,7 @@ The implemented surface is intentionally small:
 - `GET /readyz`
 - `GET /login/github`
 - `GET /login/github/callback`
+- `POST /access-token/validate`
 - `POST /session/refresh`
 - `DELETE /session`
 - a thin `go-auth` command with `go-auth schema-version`, `go-auth cleanup`,
@@ -25,6 +26,7 @@ The current first auth slice focuses on:
 - local access and refresh token issuance
 - hashed refresh-token storage and rotation
 - opaque access-token validation through the auth service boundary
+- first-party HTTP access-token validation with service bearer authentication
 - refresh-token replay events without token material
 - fixed-window lifecycle cleanup for inactive auth rows
 - local operator schema-version visibility

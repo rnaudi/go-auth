@@ -102,6 +102,23 @@ func TestReadyzRejectsDependencyFailureWithoutDetails(t *testing.T) {
 	assertTextResponse(t, res, "not ready\n")
 }
 
+func TestAccessTokenValidateNotRegisteredWithoutServiceToken(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(New(Config{Auth: &auth.Service{}}))
+	t.Cleanup(server.Close)
+
+	res, err := server.Client().Post(server.URL+"/access-token/validate", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST /access-token/validate error = %v", err)
+	}
+	defer res.Body.Close()
+
+	if got, want := res.StatusCode, http.StatusNotFound; got != want {
+		t.Fatalf("status = %d, want %d", got, want)
+	}
+}
+
 func assertTextResponse(t *testing.T, res *http.Response, want string) {
 	t.Helper()
 

@@ -5,12 +5,13 @@ upstream OAuth providers.
 
 Current state: the first GitHub OAuth slice exists. It has a command layer,
 runtime auth configuration, HTTP server wiring, `GET /healthz`, `GET /readyz`,
-GitHub login and callback routes, SQLite schema migrations, encrypted PKCE
-verifier storage, local user/account upsert, and browser credential cookie
-issuance. Refresh-token rotation, replay revocation, and browser logout are
-implemented with CSRF proof and present-Origin checks. Opaque access-token
-validation exists as an in-process auth service boundary. HTTP introspection
-remains specified but not implemented.
+GitHub login and callback routes, first-party access-token validation, SQLite
+schema migrations, encrypted PKCE verifier storage, local user/account upsert,
+and browser credential cookie issuance. Refresh-token rotation, replay
+revocation, and browser logout are implemented with CSRF proof and
+present-Origin checks. Opaque access-token validation exists as an in-process
+auth service boundary and as a first-party HTTP endpoint when service bearer
+authentication is configured.
 
 ## System Context
 
@@ -67,11 +68,12 @@ Implemented:
 - `GET /readyz`
 - `GET /login/github`
 - `GET /login/github/callback`
+- `POST /access-token/validate`
 - `POST /session/refresh`
 - `DELETE /session`
 
-These are browser login and local session endpoints. They are not OAuth
-authorization-server endpoints.
+These are browser login, local session, and first-party validation endpoints.
+They are not OAuth authorization-server endpoints.
 
 ## Request / Data Flow
 
@@ -130,6 +132,16 @@ Implemented access-token validation flow:
 5. inactive results do not reveal whether the token was unknown, expired,
    revoked, attached to a revoked session, or attached to a disabled user
 
+Implemented first-party HTTP validation flow:
+
+1. a trusted first-party service calls `POST /access-token/validate`
+2. the service authenticates with `Authorization: Bearer <service-token>`
+3. the request body carries the user access token as JSON
+4. `go-auth` validates the token through the same auth service boundary
+5. active responses include safe local user, session, token, and expiry
+   metadata
+6. inactive responses return only `active: false`
+
 ## Major Components
 
 ### Command Layer
@@ -143,10 +155,11 @@ HTTP server command, and local storage operator commands such as
 ### Config Layer
 
 Implemented responsibility: load and validate runtime address, SQLite path,
-public origin, GitHub OAuth configuration, encryption key material, and cookie
-security mode without printing raw secret values. Insecure cookie mode is
-accepted only for plain HTTP localhost or loopback development origins.
-Storage-only commands load only the SQLite path they need.
+public origin, GitHub OAuth configuration, encryption key material, optional
+service-token material, and cookie security mode without printing raw secret
+values. Insecure cookie mode is accepted only for plain HTTP localhost or
+loopback development origins. Storage-only commands load only the SQLite path
+they need.
 
 ### Auth Layer
 
@@ -177,8 +190,8 @@ be reviewed as package boundaries.
 
 Implemented responsibility: endpoint routing for `GET /healthz`,
 `GET /readyz`, `GET /login/github`, `GET /login/github/callback`,
-`POST /session/refresh`, and `DELETE /session`, including status
-codes and safe error responses.
+`POST /access-token/validate`, `POST /session/refresh`, and
+`DELETE /session`, including status codes and safe error responses.
 
 ## Data Model
 

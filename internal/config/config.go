@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/rnaudi/go-auth/internal/secret"
 )
 
 // DefaultAddr is the address used when GO_AUTH_ADDR is unset.
@@ -21,6 +23,7 @@ type Config struct {
 	GitHubClientID     string
 	GitHubClientSecret string
 	EncryptionKey      []byte
+	ServiceTokenHash   []byte
 	CookieSecure       bool
 }
 
@@ -64,6 +67,10 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	serviceTokenHash, err := optionalSecretHash(lookup, "GO_AUTH_SERVICE_TOKEN")
+	if err != nil {
+		return Config{}, err
+	}
 	cookieSecure, err := optionalBool(lookup, "GO_AUTH_COOKIE_SECURE", true)
 	if err != nil {
 		return Config{}, err
@@ -79,6 +86,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		GitHubClientID:     clientID,
 		GitHubClientSecret: clientSecret,
 		EncryptionKey:      key,
+		ServiceTokenHash:   serviceTokenHash,
 		CookieSecure:       cookieSecure,
 	}, nil
 }
@@ -115,6 +123,18 @@ func encryptionKey(lookup func(string) (string, bool)) ([]byte, error) {
 	out := make([]byte, len(key))
 	copy(out, key)
 	return out, nil
+}
+
+func optionalSecretHash(lookup func(string) (string, bool), name string) ([]byte, error) {
+	value, ok := lookup(name)
+	if !ok {
+		return nil, nil
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, fmt.Errorf("%s must not be empty", name)
+	}
+	return secret.Hash(value), nil
 }
 
 func optionalBool(lookup func(string) (string, bool), name string, fallback bool) (bool, error) {
