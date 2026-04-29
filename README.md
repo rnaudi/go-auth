@@ -6,6 +6,7 @@ upstream OAuth providers. GitHub is the first provider.
 The implemented surface is intentionally small:
 
 - `GET /healthz`
+- `GET /readyz`
 - `GET /login/github`
 - `GET /login/github/callback`
 - `POST /session/refresh`
@@ -47,6 +48,7 @@ Implemented endpoints:
 
 ```text
 GET  /healthz
+GET  /readyz
 GET  /login/github
 GET  /login/github/callback
 POST /session/refresh

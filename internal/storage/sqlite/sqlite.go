@@ -51,6 +51,14 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return migrate(ctx, s.db)
 }
 
+// Ready reports whether the store can reach SQLite.
+func (s *Store) Ready(ctx context.Context) error {
+	if err := s.db.PingContext(ctx); err != nil {
+		return fmt.Errorf("ping sqlite readiness: %w", err)
+	}
+	return nil
+}
+
 func dsn(path string) string {
 	if strings.HasPrefix(path, "file:") {
 		return appendOptions(path)

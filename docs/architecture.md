@@ -4,12 +4,12 @@
 upstream OAuth providers.
 
 Current state: the first GitHub OAuth slice exists. It has a command layer,
-runtime auth configuration, HTTP server wiring, `GET /healthz`, GitHub login
-and callback routes, SQLite schema migrations, encrypted PKCE verifier
-storage, local user/account upsert, and browser credential cookie issuance.
-Refresh-token rotation, replay revocation, and browser logout are implemented.
-Opaque access-token validation exists as an in-process auth service boundary.
-HTTP introspection remains specified but not implemented.
+runtime auth configuration, HTTP server wiring, `GET /healthz`, `GET /readyz`,
+GitHub login and callback routes, SQLite schema migrations, encrypted PKCE
+verifier storage, local user/account upsert, and browser credential cookie
+issuance. Refresh-token rotation, replay revocation, and browser logout are
+implemented. Opaque access-token validation exists as an in-process auth
+service boundary. HTTP introspection remains specified but not implemented.
 
 ## System Context
 
@@ -63,6 +63,7 @@ access-token validation paths.
 Implemented:
 
 - `GET /healthz`
+- `GET /readyz`
 - `GET /login/github`
 - `GET /login/github/callback`
 - `POST /session/refresh`
@@ -80,6 +81,14 @@ Implemented health check flow:
 3. the response body is `ok`
 4. the handler does not inspect or disclose provider, database, token, or secret
    state
+
+Implemented readiness check flow:
+
+1. client calls `GET /readyz`
+2. the HTTP handler verifies auth wiring and SQLite reachability
+3. the response is `200 ready` or `503 not ready`
+4. the handler does not disclose provider, database, token, secret, or SQL
+   details
 
 Implemented GitHub login flow:
 
@@ -158,7 +167,7 @@ be reviewed as package boundaries.
 ### HTTP Layer
 
 Implemented responsibility: endpoint routing for `GET /healthz`,
-`GET /login/github`, `GET /login/github/callback`,
+`GET /readyz`, `GET /login/github`, `GET /login/github/callback`,
 `POST /session/refresh`, and `DELETE /session`, including status
 codes and safe error responses.
 
@@ -186,7 +195,7 @@ Security constraints are central:
   logged, or committed
 - runtime secrets should be supplied through approved environment or secret
   manager mechanisms
-- health checks must not disclose secret state
+- health and readiness checks must not disclose secret state
 - failure behavior must be safe and testable
 
 Operators can run `go-auth cleanup` with only `GO_AUTH_DATABASE_PATH`. Cleanup

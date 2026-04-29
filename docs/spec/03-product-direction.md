@@ -149,6 +149,7 @@ The first slice exposes browser login and local session endpoints:
 - `POST /session/refresh`
 - `DELETE /session`
 - `GET /healthz`
+- `GET /readyz`
 
 These are not OAuth authorization-server endpoints. The GitHub OAuth endpoints
 are outbound provider URLs owned by the GitHub client layer.
@@ -158,6 +159,7 @@ The first slice also includes:
 - database-backed OAuth flow and token-session state
 - refresh-token replay events and storage cleanup
 - bounded local inspection of safe session events
+- secret-safe readiness checks
 - standard-library-first implementation and standard-library-only tests by
   default
 
@@ -170,7 +172,6 @@ The first slice also includes:
 - JSON schema or OpenAPI documentation for API-client surfaces
 - public Go validation package for downstream services
 - configurable issuer value and claim validation if access tokens are signed
-- readiness endpoint that reports non-secret configuration status
 
 ## Later Candidates
 

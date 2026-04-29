@@ -345,6 +345,19 @@ Behavior:
 - report process liveness
 - do not disclose secret, provider, database, or token state
 
+### Readiness
+
+```text
+GET /readyz
+```
+
+Behavior:
+
+- report whether the service is ready to receive traffic
+- check local auth wiring and SQLite reachability
+- do not call GitHub
+- do not disclose secret, provider, database, SQL, row, or token state
+
 ## Flows
 
 ### Login Flow

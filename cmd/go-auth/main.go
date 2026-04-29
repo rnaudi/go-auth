@@ -91,7 +91,7 @@ func runServer(ctx context.Context, lookup func(string) (string, bool), stderr i
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpserver.New(httpserver.Config{Auth: authService}),
+		Handler:           httpserver.New(httpserver.Config{Auth: authService, Ready: store.Ready}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

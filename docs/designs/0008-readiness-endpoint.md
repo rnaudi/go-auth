@@ -1,12 +1,12 @@
 ---
 id: 0008
 title: Readiness Endpoint
-status: proposal
+status: accepted
 authors: ["arnau.diaz"]
 tags: ["http", "operability", "readiness", "configuration", "sqlite"]
 created: 2026-04-29
-accepted:
-implemented:
+accepted: 2026-04-29
+implemented: 2026-04-29
 superseded-by:
 ---
 
@@ -14,11 +14,11 @@ superseded-by:
 
 ## Status
 
-Proposal.
+Accepted and implemented.
 
 ## Summary
 
-Add `GET /readyz` as a secret-safe readiness endpoint. `GET /healthz` remains
+Adds `GET /readyz` as a secret-safe readiness endpoint. `GET /healthz` remains
 the process liveness check. `GET /readyz` should report whether the service is
 wired with its required runtime dependencies and can reach SQLite, without
 returning configuration values, provider details, token state, database rows, or
@@ -90,7 +90,7 @@ Key invariants:
 
 ## Decision
 
-Add endpoint:
+Add the endpoint:
 
 ```text
 GET /readyz
@@ -196,7 +196,7 @@ design for safe JSON.
 - drawbacks: cannot detect SQLite reachability changes after startup
 - decision: reject; check local storage reachability on each readiness request
 
-## Implementation Plan
+## Implementation Notes
 
 - **Phase 1: Storage readiness** - add a small SQLite readiness method that
   pings the existing connection with the request context.
@@ -241,7 +241,8 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 This design no longer fits if:
 
-- `go-auth` adds authenticated operator HTTP APIs before readiness lands
+- `go-auth` replaces status-only readiness with authenticated operator HTTP
+  diagnostics without a new operator-auth design
 - readiness needs to expose detailed component state to users
 - the service moves away from SQLite without an equivalent local dependency
   check

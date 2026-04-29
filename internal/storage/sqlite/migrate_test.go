@@ -220,6 +220,33 @@ func TestOpenRejectsEmptyPath(t *testing.T) {
 	}
 }
 
+func TestReadyAcceptsOpenStore(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	if err := store.Ready(t.Context()); err != nil {
+		t.Fatalf("Ready() error = %v", err)
+	}
+}
+
+func TestReadyRejectsClosedStore(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "go-auth-test.db")
+	store, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	err = store.Ready(t.Context())
+	if err == nil {
+		t.Fatal("Ready() error = nil, want non-nil")
+	}
+}
+
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
 

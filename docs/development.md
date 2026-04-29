@@ -83,6 +83,7 @@ Then call:
 
 ```bash
 curl -i http://localhost:8080/healthz
+curl -i http://localhost:8080/readyz
 ```
 
 Start browser login with:
