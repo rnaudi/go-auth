@@ -518,6 +518,129 @@ func TestRevokeUserSessionsAllowsNoop(t *testing.T) {
 	}
 }
 
+func TestDisableUserDisablesUserAndRevokesSessions(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	first := testLoginSession("one", now)
+	result, err := store.CreateLoginSession(t.Context(), first)
+	if err != nil {
+		t.Fatalf("first CreateLoginSession() error = %v", err)
+	}
+
+	second := testLoginSession("two", now.Add(time.Minute))
+	second.ProviderUser.ID = first.ProviderUser.ID
+	if _, err := store.CreateLoginSession(t.Context(), second); err != nil {
+		t.Fatalf("second CreateLoginSession() error = %v", err)
+	}
+
+	disabledAt := now.Add(2 * time.Minute)
+	disablement, err := store.DisableUser(t.Context(), result.UserID, disabledAt)
+	if err != nil {
+		t.Fatalf("DisableUser() error = %v", err)
+	}
+	if got, want := disablement.UsersDisabled, int64(1); got != want {
+		t.Fatalf("UsersDisabled = %d, want %d", got, want)
+	}
+	if got, want := disablement.TokenSessionsRevoked, int64(2); got != want {
+		t.Fatalf("TokenSessionsRevoked = %d, want %d", got, want)
+	}
+	if got, want := disablement.AccessTokensRevoked, int64(2); got != want {
+		t.Fatalf("AccessTokensRevoked = %d, want %d", got, want)
+	}
+
+	var storedDisabledAt string
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT disabled_at
+FROM users
+WHERE id = ?`,
+		result.UserID,
+	).Scan(&storedDisabledAt); err != nil {
+		t.Fatalf("query disabled user: %v", err)
+	}
+	if got, want := storedDisabledAt, formatTime(disabledAt); got != want {
+		t.Fatalf("disabled_at = %q, want %q", got, want)
+	}
+
+	var revokedSessions int
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT count(*)
+FROM token_sessions
+WHERE user_id = ? AND revoked_at = ? AND revocation_reason = ?`,
+		result.UserID,
+		formatTime(disabledAt),
+		session.RevocationReasonOperator,
+	).Scan(&revokedSessions); err != nil {
+		t.Fatalf("query revoked token sessions: %v", err)
+	}
+	if got, want := revokedSessions, 2; got != want {
+		t.Fatalf("revoked token sessions = %d, want %d", got, want)
+	}
+
+	third := testLoginSession("three", now.Add(3*time.Minute))
+	third.ProviderUser.ID = first.ProviderUser.ID
+	_, err = store.CreateLoginSession(t.Context(), third)
+	if !errors.Is(err, session.ErrUserDisabled) {
+		t.Fatalf("CreateLoginSession() after disable error = %v, want %v", err, session.ErrUserDisabled)
+	}
+
+	validation, err := store.ValidateAccessToken(t.Context(), first.AccessTokenHash, now.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("ValidateAccessToken() Active = true, want false")
+	}
+
+	_, err = store.RotateRefreshToken(t.Context(), session.RefreshRotation{
+		RefreshTokenHash:     second.RefreshTokenHash,
+		CSRFTokenHash:        second.CSRFTokenHash,
+		NextRefreshTokenHash: secret.Hash("refresh-three"),
+		AccessTokenHash:      secret.Hash("access-three"),
+		AccessTokenID:        "atk_three",
+		Now:                  now.Add(3 * time.Minute),
+		AccessTokenUntil:     now.Add(18 * time.Minute),
+	})
+	if !errors.Is(err, session.ErrRefreshTokenInvalid) {
+		t.Fatalf("RotateRefreshToken() after disable error = %v, want %v", err, session.ErrRefreshTokenInvalid)
+	}
+
+	secondDisablement, err := store.DisableUser(t.Context(), result.UserID, disabledAt.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("second DisableUser() error = %v", err)
+	}
+	if got, want := secondDisablement.UsersDisabled, int64(0); got != want {
+		t.Fatalf("second UsersDisabled = %d, want %d", got, want)
+	}
+	if got, want := secondDisablement.TokenSessionsRevoked, int64(0); got != want {
+		t.Fatalf("second TokenSessionsRevoked = %d, want %d", got, want)
+	}
+	if got, want := secondDisablement.AccessTokensRevoked, int64(0); got != want {
+		t.Fatalf("second AccessTokensRevoked = %d, want %d", got, want)
+	}
+}
+
+func TestDisableUserAllowsNoop(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	disablement, err := store.DisableUser(t.Context(), "usr_missing", now)
+	if err != nil {
+		t.Fatalf("DisableUser() error = %v", err)
+	}
+	if got, want := disablement.UsersDisabled, int64(0); got != want {
+		t.Fatalf("UsersDisabled = %d, want %d", got, want)
+	}
+	if got, want := disablement.TokenSessionsRevoked, int64(0); got != want {
+		t.Fatalf("TokenSessionsRevoked = %d, want %d", got, want)
+	}
+	if got, want := disablement.AccessTokensRevoked, int64(0); got != want {
+		t.Fatalf("AccessTokensRevoked = %d, want %d", got, want)
+	}
+}
+
 func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
 	t.Parallel()
 

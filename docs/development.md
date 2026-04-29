@@ -204,6 +204,16 @@ go-auth revoke-user-sessions -user-id usr_example
 The command marks token sessions with `operator_revoke`, marks associated
 access tokens revoked, and prints only aggregate counts.
 
+Disable one local user with only `GO_AUTH_DATABASE_PATH` set:
+
+```bash
+go-auth disable-user -user-id usr_example
+```
+
+The command sets `users.disabled_at`, marks non-revoked token sessions with
+`operator_revoke`, marks associated access tokens revoked, and prints only
+aggregate counts.
+
 ## Workflow
 
 Use `jj` for version control and Beads (`bd`) for issue tracking. The

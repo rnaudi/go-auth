@@ -171,6 +171,78 @@ func TestRunRevokeUserSessionsRequiresOnlyDatabasePath(t *testing.T) {
 	}
 }
 
+func TestRunDisableUserRequiresOnlyDatabasePath(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	first := createCommandLoginSession(t, path, "one")
+	second := createCommandLoginSession(t, path, "two")
+
+	code := run(t.Context(), []string{"disable-user", "-user-id", first.UserID}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run disable-user code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+	for _, want := range []string{
+		"users_disabled=1\n",
+		"token_sessions_revoked=2\n",
+		"access_tokens_revoked=2\n",
+	} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Fatalf("stdout = %q, want to contain %q", stdout.String(), want)
+		}
+	}
+	if got, want := disabledUserCount(t, path), 1; got != want {
+		t.Fatalf("disabled users = %d, want %d", got, want)
+	}
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+	validation, err := store.ValidateAccessToken(t.Context(), first.AccessTokenHash, time.Date(2026, 4, 29, 10, 2, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("first ValidateAccessToken() Active = true, want false")
+	}
+	validation, err = store.ValidateAccessToken(t.Context(), second.AccessTokenHash, time.Date(2026, 4, 29, 10, 2, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("second ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("second ValidateAccessToken() Active = true, want false")
+	}
+}
+
+func TestRunDisableUserRejectsMissingUserID(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"disable-user"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run disable-user code = %d, want 2", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "go-auth: disable-user requires -user-id") {
+		t.Fatalf("stderr = %q, want missing user id error", stderr.String())
+	}
+}
+
 func TestRunRevokeUserSessionsRejectsMissingUserID(t *testing.T) {
 	t.Parallel()
 
@@ -255,6 +327,25 @@ func createCommandLoginSession(t *testing.T, path, suffix string) session.Login 
 	}
 	login.UserID = result.UserID
 	return login
+}
+
+func disabledUserCount(t *testing.T, path string) int {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	var count int
+	if err := db.QueryRowContext(t.Context(), `
+SELECT count(*)
+FROM users
+WHERE disabled_at IS NOT NULL`).Scan(&count); err != nil {
+		t.Fatalf("query disabled user count: %v", err)
+	}
+	return count
 }
 
 func lookupDatabasePath(path string) func(string) (string, bool) {

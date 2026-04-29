@@ -104,8 +104,8 @@ Current condition:
 - Third-party client registration.
 - Device authorization flow.
 - Multi-provider token exchange.
-- User-wide account disablement policy beyond the suspicious event emitted for
-  replay.
+- Account recovery, notification, or step-up policy beyond local disable and
+  revoke operator commands.
 - Exact database engine, migration syntax, or SQL statements.
 - Exact access-token format.
 - Exact cookie-vs-JSON delivery decision, except where refresh-token behavior
@@ -298,12 +298,14 @@ material.
 
 The MVP does not automatically revoke all sessions for a user when one refresh
 token is replayed. Replay revokes the affected family and emits a suspicious
-event. A future account-protection spec may define user-wide revocation,
-step-up, notification, or account disablement.
+event. A future account-protection spec may define step-up, notification, or
+broader account recovery behavior.
 
 Operator tooling includes explicit local user-wide session revocation through
 `go-auth revoke-user-sessions`, as recorded in
-`docs/designs/0012-operator-user-session-revocation.md`.
+`docs/designs/0012-operator-user-session-revocation.md`, and local user
+disablement through `go-auth disable-user`, as recorded in
+`docs/designs/0013-operator-user-disable-command.md`.
 
 ## Replay Detection
 
@@ -489,8 +491,6 @@ Test boundaries:
 
 ## Open Questions
 
-- Should the MVP expose an operator-only endpoint for revoking all sessions for
-  a user, or defer that to a later account-protection spec?
 - Should safe suspicious events include coarse IP address or user-agent
   metadata, and what retention rules apply if they do?
 - Should a later browser-focused spec add a short idempotency window for

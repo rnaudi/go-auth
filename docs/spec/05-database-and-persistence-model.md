@@ -181,8 +181,8 @@ Indexes:
 Rules:
 
 - Email and display name are metadata, not identity keys.
-- Disabling a user prevents new login sessions and may revoke existing sessions
-  according to a later operator policy.
+- Disabling a user prevents new login sessions and revokes non-revoked token
+  sessions plus associated access tokens through `go-auth disable-user`.
 - A user may have one GitHub account in the MVP. The model should not depend on
   that remaining true forever.
 
@@ -407,6 +407,8 @@ Cleanup rules:
 - User-wide session revocation runs through the local
   `go-auth revoke-user-sessions` command and stores the safe
   `operator_revoke` reason.
+- User disablement runs through the local `go-auth disable-user` command, sets
+  `users.disabled_at`, and stores `operator_revoke` on newly revoked sessions.
 - Cleanup must not log token hashes, plaintext tokens, state values, or PKCE
   verifier material.
 

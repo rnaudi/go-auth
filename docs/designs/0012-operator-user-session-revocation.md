@@ -63,7 +63,8 @@ Key invariants:
 
 ### Non-goals
 
-- User disable or enable commands.
+- User disable or enable commands; user disablement is covered separately by
+  `docs/designs/0013-operator-user-disable-command.md`.
 - GitHub grant revocation.
 - Browser or remote operator HTTP endpoints.
 - Authentication or authorization for remote operators.
@@ -194,7 +195,7 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 Revisit this design if:
 
-- user disable or enable commands are added
+- user enable commands are added
 - operator HTTP APIs are introduced
 - revocation needs provider-login or provider-ID lookup
 - revocation needs durable audit events beyond the token-session reason

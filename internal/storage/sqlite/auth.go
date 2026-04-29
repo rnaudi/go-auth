@@ -18,6 +18,13 @@ type UserSessionRevocation struct {
 	AccessTokensRevoked  int64
 }
 
+// UserDisablement reports how many rows a user disablement changed.
+type UserDisablement struct {
+	UsersDisabled        int64
+	TokenSessionsRevoked int64
+	AccessTokensRevoked  int64
+}
+
 // CreateOAuthFlow stores an in-progress OAuth flow.
 func (s *Store) CreateOAuthFlow(ctx context.Context, flow auth.Flow) error {
 	_, err := s.db.ExecContext(ctx, `
@@ -395,6 +402,66 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID string, now time.
 		_ = tx.Rollback()
 	}()
 
+	revocation, err := revokeUserSessions(ctx, tx, userID, now)
+	if err != nil {
+		return UserSessionRevocation{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("commit revoke user sessions: %w", err)
+	}
+	return revocation, nil
+}
+
+// DisableUser disables userID and revokes every non-revoked token session.
+func (s *Store) DisableUser(ctx context.Context, userID string, now time.Time) (UserDisablement, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return UserDisablement{}, fmt.Errorf("user id is required")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return UserDisablement{}, fmt.Errorf("begin disable user: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	res, err := tx.ExecContext(ctx, `
+UPDATE users
+SET disabled_at = ?,
+	updated_at = ?
+WHERE id = ?
+	AND disabled_at IS NULL`,
+		formatTime(now),
+		formatTime(now),
+		userID,
+	)
+	if err != nil {
+		return UserDisablement{}, fmt.Errorf("disable user: %w", err)
+	}
+	disabled, err := res.RowsAffected()
+	if err != nil {
+		return UserDisablement{}, fmt.Errorf("count disabled users: %w", err)
+	}
+
+	revocation, err := revokeUserSessions(ctx, tx, userID, now)
+	if err != nil {
+		return UserDisablement{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return UserDisablement{}, fmt.Errorf("commit disable user: %w", err)
+	}
+	return UserDisablement{
+		UsersDisabled:        disabled,
+		TokenSessionsRevoked: revocation.TokenSessionsRevoked,
+		AccessTokensRevoked:  revocation.AccessTokensRevoked,
+	}, nil
+}
+
+func revokeUserSessions(ctx context.Context, tx *sql.Tx, userID string, now time.Time) (UserSessionRevocation, error) {
 	res, err := tx.ExecContext(ctx, `
 UPDATE token_sessions
 SET revoked_at = ?,
@@ -429,9 +496,6 @@ WHERE user_id = ?
 		return UserSessionRevocation{}, fmt.Errorf("count revoked user access tokens: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		return UserSessionRevocation{}, fmt.Errorf("commit revoke user sessions: %w", err)
-	}
 	return UserSessionRevocation{
 		TokenSessionsRevoked: sessions,
 		AccessTokensRevoked:  accessTokens,

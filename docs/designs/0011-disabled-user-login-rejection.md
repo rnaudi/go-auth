@@ -61,8 +61,8 @@ Key invariants:
 
 ### Non-goals
 
-- Add user-disable operator commands.
-- Revoke all existing sessions when a user is disabled.
+- Define the operator command that writes `users.disabled_at`.
+- Define the broader session-revocation policy for user disablement.
 - Store a separate account audit event.
 - Expose disabled-user details in HTTP responses.
 - Add organization, team, or verified-email policy.
@@ -150,12 +150,12 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 ### Negative
 
-- There is still no supported operator command for disabling or enabling users.
+- There is still no supported operator command for enabling users.
 
 ## Design Drift
 
 Revisit this design if:
 
-- user-disable or user-enable operator commands are added
-- disabled users should trigger immediate family or user-wide revocation
+- user-enable operator commands are added
+- disabled users should trigger behavior beyond local session revocation
 - account-protection policy adds audit events or notification behavior

@@ -136,7 +136,8 @@ Implemented access-token validation flow:
 
 Implemented responsibility: process startup, dependency wiring, the default
 HTTP server command, and local storage operator commands such as
-`go-auth cleanup`, `go-auth events`, and `go-auth revoke-user-sessions`.
+`go-auth cleanup`, `go-auth events`, `go-auth revoke-user-sessions`, and
+`go-auth disable-user`.
 
 ### Config Layer
 
@@ -180,7 +181,7 @@ codes and safe error responses.
 
 ## Data Model
 
-SQLite is the accepted persistence engine. The initial schema creates:
+SQLite is the accepted persistence engine. The current schema creates:
 
 - local users
 - GitHub OAuth accounts
@@ -189,9 +190,9 @@ SQLite is the accepted persistence engine. The initial schema creates:
 - access and refresh token metadata
 - safe session lifecycle events
 
-Any password, additional upstream provider, OIDC provider, operator revocation,
-or general audit model beyond the MVP needs a spec and likely an ADR before
-implementation.
+Any password, additional upstream provider, OIDC provider, operator account
+lifecycle beyond local disablement and session revocation, or general audit
+model beyond the MVP needs a spec and likely an ADR before implementation.
 
 ## Operational Concerns
 
@@ -215,6 +216,10 @@ read bounded safe session lifecycle events as newline-delimited JSON.
 Operators can run `go-auth revoke-user-sessions -user-id USER_ID` with the same
 storage-only configuration to mark every non-revoked token session for one
 local user as `operator_revoke` and revoke associated access-token rows.
+
+Operators can run `go-auth disable-user -user-id USER_ID` with the same
+storage-only configuration to set `users.disabled_at`, mark every non-revoked
+token session as `operator_revoke`, and revoke associated access-token rows.
 
 ## Build and Runtime Boundaries
 

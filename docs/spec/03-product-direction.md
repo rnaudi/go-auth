@@ -160,6 +160,7 @@ The first slice also includes:
 - refresh-token replay events and storage cleanup
 - bounded local inspection of safe session events
 - local user-wide session revocation for operators
+- local user disablement for operators
 - secret-safe readiness checks
 - standard-library-first implementation and standard-library-only tests by
   default
