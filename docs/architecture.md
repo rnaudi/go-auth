@@ -136,7 +136,7 @@ Implemented access-token validation flow:
 
 Implemented responsibility: process startup, dependency wiring, the default
 HTTP server command, and local storage operator commands such as
-`go-auth cleanup` and `go-auth events`.
+`go-auth cleanup`, `go-auth events`, and `go-auth revoke-user-sessions`.
 
 ### Config Layer
 
@@ -211,6 +211,10 @@ does not expose row data.
 
 Operators can run `go-auth events` with the same storage-only configuration to
 read bounded safe session lifecycle events as newline-delimited JSON.
+
+Operators can run `go-auth revoke-user-sessions -user-id USER_ID` with the same
+storage-only configuration to mark every non-revoked token session for one
+local user as `operator_revoke` and revoke associated access-token rows.
 
 ## Build and Runtime Boundaries
 

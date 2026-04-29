@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rnaudi/go-auth/internal/auth"
+	"github.com/rnaudi/go-auth/internal/secret"
 	"github.com/rnaudi/go-auth/internal/session"
 	"github.com/rnaudi/go-auth/internal/storage/sqlite"
 )
@@ -119,6 +121,74 @@ func TestRunEventsRejectsInvalidLimit(t *testing.T) {
 	}
 }
 
+func TestRunRevokeUserSessionsRequiresOnlyDatabasePath(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	first := createCommandLoginSession(t, path, "one")
+	second := createCommandLoginSession(t, path, "two")
+
+	code := run(t.Context(), []string{"revoke-user-sessions", "-user-id", first.UserID}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run revoke-user-sessions code = %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+	for _, want := range []string{
+		"token_sessions_revoked=2\n",
+		"access_tokens_revoked=2\n",
+	} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Fatalf("stdout = %q, want to contain %q", stdout.String(), want)
+		}
+	}
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+	validation, err := store.ValidateAccessToken(t.Context(), first.AccessTokenHash, time.Date(2026, 4, 29, 10, 2, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("first ValidateAccessToken() Active = true, want false")
+	}
+	validation, err = store.ValidateAccessToken(t.Context(), second.AccessTokenHash, time.Date(2026, 4, 29, 10, 2, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("second ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("second ValidateAccessToken() Active = true, want false")
+	}
+}
+
+func TestRunRevokeUserSessionsRejectsMissingUserID(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "go-auth.db")
+	code := run(t.Context(), []string{"revoke-user-sessions"}, lookupDatabasePath(path), &stdout, &stderr)
+
+	if code != 2 {
+		t.Fatalf("run revoke-user-sessions code = %d, want 2", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "go-auth: revoke-user-sessions requires -user-id") {
+		t.Fatalf("stderr = %q, want missing user id error", stderr.String())
+	}
+}
+
 func TestSessionEventOutputPreservesNullGenerations(t *testing.T) {
 	t.Parallel()
 
@@ -141,6 +211,50 @@ func TestSessionEventOutputPreservesNullGenerations(t *testing.T) {
 			t.Fatalf("JSON = %s, want to contain %s", data, want)
 		}
 	}
+}
+
+func createCommandLoginSession(t *testing.T, path, suffix string) session.Login {
+	t.Helper()
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	}()
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	now := time.Date(2026, 4, 29, 10, 0, 0, 0, time.UTC)
+	login := session.Login{
+		UserID:        "usr_" + suffix,
+		AccountID:     "acct_" + suffix,
+		SessionID:     "ses_" + suffix,
+		AccessTokenID: "atk_" + suffix,
+		ProviderUser: session.ProviderUser{
+			Provider: auth.ProviderGitHub,
+			ID:       "provider-user",
+			Login:    "octo",
+			Name:     "Octo",
+			Email:    "octo@example.test",
+		},
+		RefreshTokenHash: secret.Hash("refresh-" + suffix),
+		CSRFTokenHash:    secret.Hash("csrf-" + suffix),
+		AccessTokenHash:  secret.Hash("access-" + suffix),
+		CreatedAt:        now.Add(time.Duration(len(suffix)) * time.Minute),
+		AccessTokenUntil: now.Add(15 * time.Minute),
+		RefreshUntil:     now.Add(30 * 24 * time.Hour),
+	}
+	result, err := store.CreateLoginSession(t.Context(), login)
+	if err != nil {
+		t.Fatalf("CreateLoginSession() error = %v", err)
+	}
+	login.UserID = result.UserID
+	return login
 }
 
 func lookupDatabasePath(path string) func(string) (string, bool) {

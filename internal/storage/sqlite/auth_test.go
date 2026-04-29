@@ -421,6 +421,103 @@ WHERE session_id = ? AND revoked_at IS NOT NULL`,
 	}
 }
 
+func TestRevokeUserSessionsRevokesAllUserSessions(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	first := testLoginSession("one", now)
+	result, err := store.CreateLoginSession(t.Context(), first)
+	if err != nil {
+		t.Fatalf("first CreateLoginSession() error = %v", err)
+	}
+
+	second := testLoginSession("two", now.Add(time.Minute))
+	second.ProviderUser.ID = first.ProviderUser.ID
+	if _, err := store.CreateLoginSession(t.Context(), second); err != nil {
+		t.Fatalf("second CreateLoginSession() error = %v", err)
+	}
+
+	revokedAt := now.Add(2 * time.Minute)
+	revocation, err := store.RevokeUserSessions(t.Context(), result.UserID, revokedAt)
+	if err != nil {
+		t.Fatalf("RevokeUserSessions() error = %v", err)
+	}
+	if got, want := revocation.TokenSessionsRevoked, int64(2); got != want {
+		t.Fatalf("TokenSessionsRevoked = %d, want %d", got, want)
+	}
+	if got, want := revocation.AccessTokensRevoked, int64(2); got != want {
+		t.Fatalf("AccessTokensRevoked = %d, want %d", got, want)
+	}
+
+	var revokedSessions int
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT count(*)
+FROM token_sessions
+WHERE user_id = ? AND revoked_at = ? AND revocation_reason = ?`,
+		result.UserID,
+		formatTime(revokedAt),
+		session.RevocationReasonOperator,
+	).Scan(&revokedSessions); err != nil {
+		t.Fatalf("query revoked token sessions: %v", err)
+	}
+	if got, want := revokedSessions, 2; got != want {
+		t.Fatalf("revoked token sessions = %d, want %d", got, want)
+	}
+
+	var revokedAccessTokens int
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT count(*)
+FROM access_tokens
+WHERE user_id = ? AND revoked_at = ?`,
+		result.UserID,
+		formatTime(revokedAt),
+	).Scan(&revokedAccessTokens); err != nil {
+		t.Fatalf("query revoked access tokens: %v", err)
+	}
+	if got, want := revokedAccessTokens, 2; got != want {
+		t.Fatalf("revoked access tokens = %d, want %d", got, want)
+	}
+
+	validation, err := store.ValidateAccessToken(t.Context(), first.AccessTokenHash, now.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("ValidateAccessToken() Active = true, want false")
+	}
+
+	_, err = store.RotateRefreshToken(t.Context(), session.RefreshRotation{
+		RefreshTokenHash:     second.RefreshTokenHash,
+		CSRFTokenHash:        second.CSRFTokenHash,
+		NextRefreshTokenHash: secret.Hash("refresh-three"),
+		AccessTokenHash:      secret.Hash("access-three"),
+		AccessTokenID:        "atk_three",
+		Now:                  now.Add(3 * time.Minute),
+		AccessTokenUntil:     now.Add(18 * time.Minute),
+	})
+	if !errors.Is(err, session.ErrRefreshTokenInvalid) {
+		t.Fatalf("RotateRefreshToken() after user revocation error = %v, want %v", err, session.ErrRefreshTokenInvalid)
+	}
+}
+
+func TestRevokeUserSessionsAllowsNoop(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	revocation, err := store.RevokeUserSessions(t.Context(), "usr_missing", now)
+	if err != nil {
+		t.Fatalf("RevokeUserSessions() error = %v", err)
+	}
+	if got, want := revocation.TokenSessionsRevoked, int64(0); got != want {
+		t.Fatalf("TokenSessionsRevoked = %d, want %d", got, want)
+	}
+	if got, want := revocation.AccessTokensRevoked, int64(0); got != want {
+		t.Fatalf("AccessTokensRevoked = %d, want %d", got, want)
+	}
+}
+
 func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
 	t.Parallel()
 

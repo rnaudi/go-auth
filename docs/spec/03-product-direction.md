@@ -159,6 +159,7 @@ The first slice also includes:
 - database-backed OAuth flow and token-session state
 - refresh-token replay events and storage cleanup
 - bounded local inspection of safe session events
+- local user-wide session revocation for operators
 - secret-safe readiness checks
 - standard-library-first implementation and standard-library-only tests by
   default

@@ -4,12 +4,13 @@ This project is `go-auth`, an early Go authentication product.
 
 Current state: the first GitHub OAuth slice exists. It provides a `go-auth`
 command, runtime auth configuration, HTTP server wiring, `GET /healthz`,
-GitHub login and callback routes, SQLite schema migrations, encrypted
-PKCE verifier storage, local user/account upsert, and browser credential
-cookie issuance. Refresh-token rotation, replay revocation, and browser logout
-are implemented. Opaque access-token validation exists as an in-process auth
-service boundary. HTTP introspection remains a future slice governed by the
-specs and design docs.
+`GET /readyz`, GitHub login and callback routes, SQLite schema migrations,
+encrypted PKCE verifier storage, local user/account upsert, and browser
+credential cookie issuance. Refresh-token rotation, replay revocation, browser
+logout, lifecycle cleanup, session-event inspection, and user-session operator
+revocation are implemented. Opaque access-token validation exists as an
+in-process auth service boundary. HTTP introspection remains a future slice
+governed by the specs and design docs.
 
 ## Toolchain
 
@@ -192,6 +193,16 @@ Events output is newline-delimited JSON. It includes copied local identifiers
 and generation metadata only; it does not include token values, token hashes,
 provider metadata, request bodies, headers, IP addresses, or user-agent
 strings.
+
+Revoke every non-revoked token session for one local user with only
+`GO_AUTH_DATABASE_PATH` set:
+
+```bash
+go-auth revoke-user-sessions -user-id usr_example
+```
+
+The command marks token sessions with `operator_revoke`, marks associated
+access tokens revoked, and prints only aggregate counts.
 
 ## Workflow
 

@@ -240,7 +240,8 @@ This design no longer fits if:
 ## Future Work
 
 - `-since` and `-type` filters after additional event types exist.
-- Operator command for user-wide session revocation.
+- User-wide session revocation is covered by
+  `docs/designs/0012-operator-user-session-revocation.md`.
 - Authenticated operator HTTP API after an operator-auth design exists.
 - Event metadata expansion after privacy and retention rules are approved.
 

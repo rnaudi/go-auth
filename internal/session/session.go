@@ -21,6 +21,7 @@ const (
 
 	RevocationReasonExplicit      = "explicit_revoke"
 	RevocationReasonRefreshReplay = "refresh_replay"
+	RevocationReasonOperator      = "operator_revoke"
 
 	EventTypeRefreshTokenReplay = "refresh_token_replay"
 )

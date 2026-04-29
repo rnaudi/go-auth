@@ -301,8 +301,9 @@ token is replayed. Replay revokes the affected family and emits a suspicious
 event. A future account-protection spec may define user-wide revocation,
 step-up, notification, or account disablement.
 
-Operator tooling may later add explicit user-wide session revocation, but that
-is outside this MVP unless approved by a follow-up spec.
+Operator tooling includes explicit local user-wide session revocation through
+`go-auth revoke-user-sessions`, as recorded in
+`docs/designs/0012-operator-user-session-revocation.md`.
 
 ## Replay Detection
 

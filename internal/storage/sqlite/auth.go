@@ -5,11 +5,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rnaudi/go-auth/internal/auth"
 	sessionpkg "github.com/rnaudi/go-auth/internal/session"
 )
+
+// UserSessionRevocation reports how many rows a user revocation changed.
+type UserSessionRevocation struct {
+	TokenSessionsRevoked int64
+	AccessTokensRevoked  int64
+}
 
 // CreateOAuthFlow stores an in-progress OAuth flow.
 func (s *Store) CreateOAuthFlow(ctx context.Context, flow auth.Flow) error {
@@ -371,6 +378,64 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, revocation sessionpkg.Re
 		return fmt.Errorf("commit revoke refresh token: %w", err)
 	}
 	return nil
+}
+
+// RevokeUserSessions revokes every non-revoked token session for userID.
+func (s *Store) RevokeUserSessions(ctx context.Context, userID string, now time.Time) (UserSessionRevocation, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return UserSessionRevocation{}, fmt.Errorf("user id is required")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("begin revoke user sessions: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	res, err := tx.ExecContext(ctx, `
+UPDATE token_sessions
+SET revoked_at = ?,
+	revocation_reason = ?
+WHERE user_id = ?
+	AND revoked_at IS NULL`,
+		formatTime(now),
+		sessionpkg.RevocationReasonOperator,
+		userID,
+	)
+	if err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("revoke user token sessions: %w", err)
+	}
+	sessions, err := res.RowsAffected()
+	if err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("count revoked user token sessions: %w", err)
+	}
+
+	res, err = tx.ExecContext(ctx, `
+UPDATE access_tokens
+SET revoked_at = ?
+WHERE user_id = ?
+	AND revoked_at IS NULL`,
+		formatTime(now),
+		userID,
+	)
+	if err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("revoke user access tokens: %w", err)
+	}
+	accessTokens, err := res.RowsAffected()
+	if err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("count revoked user access tokens: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return UserSessionRevocation{}, fmt.Errorf("commit revoke user sessions: %w", err)
+	}
+	return UserSessionRevocation{
+		TokenSessionsRevoked: sessions,
+		AccessTokensRevoked:  accessTokens,
+	}, nil
 }
 
 // ValidateAccessToken validates an access-token hash against durable state.

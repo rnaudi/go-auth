@@ -150,8 +150,7 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 ### Negative
 
-- There is still no supported operator command for disabling users or revoking
-  all sessions for a disabled user.
+- There is still no supported operator command for disabling or enabling users.
 
 ## Design Drift
 

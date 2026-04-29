@@ -404,6 +404,9 @@ Cleanup rules:
   schedule it externally.
 - Safe session lifecycle events are readable through the bounded local
   `go-auth events` command.
+- User-wide session revocation runs through the local
+  `go-auth revoke-user-sessions` command and stores the safe
+  `operator_revoke` reason.
 - Cleanup must not log token hashes, plaintext tokens, state values, or PKCE
   verifier material.
 

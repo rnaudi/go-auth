@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -45,6 +46,8 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 			return runCleanup(ctx, lookup, stdout, stderr)
 		case "events":
 			return runEvents(ctx, args[1:], lookup, stdout, stderr)
+		case "revoke-user-sessions":
+			return runRevokeUserSessions(ctx, args[1:], lookup, stdout, stderr)
 		default:
 			usage(stderr)
 			return 2
@@ -54,7 +57,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N]]")
+	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N] | revoke-user-sessions -user-id USER_ID]")
 }
 
 func runServer(ctx context.Context, lookup func(string) (string, bool), stderr io.Writer) int {
@@ -182,6 +185,59 @@ func runEvents(ctx context.Context, args []string, lookup func(string) (string, 
 			fmt.Fprintf(stderr, "go-auth: write session event: %v\n", err)
 			return 1
 		}
+	}
+	return 0
+}
+
+func runRevokeUserSessions(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	var userID string
+	flags := flag.NewFlagSet("go-auth revoke-user-sessions", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&userID, "user-id", "", "local user ID")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		usage(stderr)
+		return 2
+	}
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		fmt.Fprintln(stderr, "go-auth: revoke-user-sessions requires -user-id")
+		return 2
+	}
+
+	cfg, err := config.LoadStorage(lookup)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: %v\n", err)
+		return 2
+	}
+
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: open storage: %v\n", err)
+		return 1
+	}
+	defer closeStore(store, stderr)
+
+	if err := store.Migrate(ctx); err != nil {
+		fmt.Fprintf(stderr, "go-auth: migrate storage: %v\n", err)
+		return 1
+	}
+
+	result, err := store.RevokeUserSessions(ctx, userID, time.Now().UTC())
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: revoke user sessions: %v\n", err)
+		return 1
+	}
+
+	if _, err := fmt.Fprintf(stdout, "token_sessions_revoked=%d\n", result.TokenSessionsRevoked); err != nil {
+		fmt.Fprintf(stderr, "go-auth: write revocation result: %v\n", err)
+		return 1
+	}
+	if _, err := fmt.Fprintf(stdout, "access_tokens_revoked=%d\n", result.AccessTokensRevoked); err != nil {
+		fmt.Fprintf(stderr, "go-auth: write revocation result: %v\n", err)
+		return 1
 	}
 	return 0
 }
