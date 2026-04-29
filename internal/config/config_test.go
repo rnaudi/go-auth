@@ -92,6 +92,23 @@ func TestLoadRejectsInvalidEncryptionKeyWithoutEchoingValue(t *testing.T) {
 	}
 }
 
+func TestLoadStorageRequiresOnlyDatabasePath(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadStorage(func(name string) (string, bool) {
+		if name == "GO_AUTH_DATABASE_PATH" {
+			return "test.db", true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatalf("LoadStorage() error = %v", err)
+	}
+	if got, want := cfg.DatabasePath, "test.db"; got != want {
+		t.Fatalf("DatabasePath = %q, want %q", got, want)
+	}
+}
+
 type envMap map[string]string
 
 func (e envMap) lookup(name string) (string, bool) {

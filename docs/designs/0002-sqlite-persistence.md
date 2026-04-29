@@ -208,10 +208,6 @@ SQL and migration mechanics belong here and in code.
 
 ## Open Questions
 
-- What database path environment variable should the service use when auth
-  persistence is wired into startup?
-- Which retention windows should cleanup use for consumed flows, expired
-  sessions, and access-token rows?
 - Should the first production deployment back up SQLite with file snapshots,
   application-level exports, or a platform-specific backup mechanism?
 
@@ -228,7 +224,6 @@ This design no longer fits if:
 
 - PostgreSQL design if deployment needs outgrow SQLite.
 - Backup and restore runbook.
-- Cleanup command or background cleanup policy.
 - Operator-facing migration status command.
 
 ## References

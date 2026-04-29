@@ -156,16 +156,17 @@ are outbound provider URLs owned by the GitHub client layer.
 The first slice also includes:
 
 - database-backed OAuth flow and token-session state
+- refresh-token replay events and storage cleanup
 - standard-library-first implementation and standard-library-only tests by
   default
 
 ## Near-Term Candidates
 
-- concrete database choice and migration plan
 - second upstream OAuth provider spec
 - API-client token delivery mode after the browser cookie MVP
 - key identifiers and rotation windows if access tokens are signed
-- structured audit events without token values
+- additional structured audit events without token values
+- operator command for reading safe replay events
 - JSON schema or OpenAPI documentation for API-client surfaces
 - public Go validation package for downstream services
 - configurable issuer value and claim validation if access tokens are signed
@@ -173,7 +174,6 @@ The first slice also includes:
 
 ## Later Candidates
 
-- persistence for revoked tokens or sessions
 - asymmetric signing keys
 - JWT or PASETO token support
 - OAuth 2.0 token introspection compatibility mode for first-party services
@@ -197,15 +197,15 @@ The first slice also includes:
 These are feature ideas, not approved implementation work. Turn accepted slices
 into Beads issues before coding.
 
-### 1. Database and Migration Decision
+### 1. Second OAuth Provider Spec
 
-Choose the first database engine and migration workflow.
+Specify the next upstream OAuth provider after GitHub.
 
 Value:
 
-- makes OAuth flow and refresh-token persistence concrete
-- creates a reviewable boundary before implementation
-- avoids designing schema accidentally in code
+- tests whether provider-specific code has real reusable shape
+- keeps provider abstraction driven by a second concrete integration
+- preserves the current HTTP and session contract while adding login choice
 
 ### 2. API-Client Token Delivery Mode
 

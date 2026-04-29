@@ -1,12 +1,12 @@
 ---
 id: 0006
 title: Session Lifecycle Cleanup and Replay Events
-status: proposal
+status: accepted
 authors: ["arnau.diaz"]
 tags: ["auth", "sessions", "cleanup", "events", "sqlite"]
 created: 2026-04-29
-accepted:
-implemented:
+accepted: 2026-04-29
+implemented: 2026-04-29
 superseded-by:
 ---
 
@@ -14,7 +14,7 @@ superseded-by:
 
 ## Status
 
-Proposal.
+Accepted and implemented.
 
 This design covers the remaining lifecycle hardening described by
 `docs/spec/05-database-and-persistence-model.md` and
@@ -23,23 +23,23 @@ refresh-token replay events.
 
 ## Summary
 
-Add a small, explicit lifecycle layer around existing SQLite auth state.
-Refresh-token replay should write a safe `refresh_token_replay` event in the
-same transaction that revokes the token family. Cleanup should run as a
-one-shot operator command, not as a background goroutine or HTTP endpoint, and
-should delete only rows that have passed documented retention windows.
+Adds a small, explicit lifecycle layer around existing SQLite auth state.
+Refresh-token replay writes a safe `refresh_token_replay` event in the
+same transaction that revokes the token family. Cleanup runs as a one-shot
+operator command, not as a background goroutine or HTTP endpoint, and deletes
+only rows that have passed documented retention windows.
 
 ## Context
 
-The current implementation already has durable OAuth flows, token sessions,
-refresh-token generations, access-token rows, refresh rotation, replay
-revocation, logout, and in-process access-token validation.
+Before this design, the implementation already had durable OAuth flows, token
+sessions, refresh-token generations, access-token rows, refresh rotation,
+replay revocation, logout, and in-process access-token validation.
 
-Two operational gaps remain:
+Two operational gaps remained:
 
-- replay revokes the affected token family, but there is no durable event that
-  lets an operator or future test observe that replay happened
-- expired or consumed auth rows have no project-owned cleanup path
+- replay revoked the affected token family, but there was no durable event that
+  let an operator or future test observe that replay happened
+- expired or consumed auth rows had no project-owned cleanup path
 
 The database contains protected auth metadata: OAuth state hashes, encrypted
 PKCE verifier material, token hashes, GitHub identity metadata, session
@@ -196,6 +196,7 @@ Cleanup(ctx, policy, now) -> CleanupResult
 
 - deleted OAuth flows
 - deleted access tokens
+- deleted refresh tokens
 - deleted token sessions
 - deleted session events
 
@@ -217,6 +218,7 @@ Output should look like aggregate operational data, not a data export:
 ```text
 oauth_flows_deleted=3
 access_tokens_deleted=14
+refresh_tokens_deleted=1
 token_sessions_deleted=1
 session_events_deleted=0
 ```
@@ -275,7 +277,7 @@ shipping a configuration surface before an operator has real needs.
   exists
 - decision: defer
 
-## Implementation Plan
+## Implementation Notes
 
 - **Phase 1: Migration and storage API** - add `session_events`, cleanup
   storage methods, event insertion on replay, and SQLite tests.
@@ -325,12 +327,13 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 This design no longer fits if:
 
-- `go-auth` adds authenticated operator HTTP APIs before cleanup lands
+- `go-auth` replaces the external cleanup command with authenticated operator
+  HTTP APIs without a new operator-auth design
 - deployment requires automatic in-process maintenance instead of external
   scheduling
 - privacy policy requires shorter or configurable event retention immediately
 - replay response changes from family revocation to an idempotency grace window
-- storage moves away from SQLite before lifecycle cleanup is implemented
+- storage moves away from SQLite without an equivalent lifecycle design
 
 ## Future Work
 

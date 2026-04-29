@@ -122,7 +122,7 @@ func TestRotateRefreshTokenRotatesCurrentToken(t *testing.T) {
 
 	var generation int
 	var currentHash []byte
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT refresh_generation, current_refresh_token_hash
 FROM token_sessions
 WHERE id = ?`,
@@ -144,7 +144,7 @@ WHERE id = ?`,
 	}
 
 	var usedCount int
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT count(*)
 FROM refresh_tokens
 WHERE session_id = ? AND generation = 1 AND used_at IS NOT NULL`,
@@ -195,7 +195,7 @@ func TestRotateRefreshTokenReplayRevokesFamily(t *testing.T) {
 	}
 
 	var revokedAt, reason string
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT revoked_at, revocation_reason
 FROM token_sessions
 WHERE id = ?`,
@@ -208,6 +208,31 @@ WHERE id = ?`,
 	}
 	if got, want := reason, session.RevocationReasonRefreshReplay; got != want {
 		t.Fatalf("revocation_reason = %q, want %q", got, want)
+	}
+	var eventType, eventSessionID, eventUserID string
+	var eventRefreshGeneration, eventCurrentGeneration int
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT type, session_id, user_id, refresh_generation, current_generation
+FROM session_events
+WHERE session_id = ?`,
+		login.SessionID,
+	).Scan(&eventType, &eventSessionID, &eventUserID, &eventRefreshGeneration, &eventCurrentGeneration); err != nil {
+		t.Fatalf("query session event: %v", err)
+	}
+	if got, want := eventType, session.EventTypeRefreshTokenReplay; got != want {
+		t.Fatalf("session event type = %q, want %q", got, want)
+	}
+	if got, want := eventSessionID, login.SessionID; got != want {
+		t.Fatalf("session event session ID = %q, want %q", got, want)
+	}
+	if got, want := eventUserID, login.UserID; got != want {
+		t.Fatalf("session event user ID = %q, want %q", got, want)
+	}
+	if got, want := eventRefreshGeneration, 1; got != want {
+		t.Fatalf("session event refresh generation = %d, want %d", got, want)
+	}
+	if got, want := eventCurrentGeneration, 2; got != want {
+		t.Fatalf("session event current generation = %d, want %d", got, want)
 	}
 
 	current := session.RefreshRotation{
@@ -281,7 +306,7 @@ func TestRotateRefreshTokenConcurrentRequestsHaveOneWinner(t *testing.T) {
 	}
 
 	var reason string
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT revocation_reason
 FROM token_sessions
 WHERE id = ?`,
@@ -291,6 +316,9 @@ WHERE id = ?`,
 	}
 	if got, want := reason, session.RevocationReasonRefreshReplay; got != want {
 		t.Fatalf("revocation_reason = %q, want %q", got, want)
+	}
+	if got, want := tableCount(t, store, "session_events"), 1; got != want {
+		t.Fatalf("session_events count = %d, want %d", got, want)
 	}
 }
 
@@ -318,7 +346,7 @@ func TestRevokeRefreshTokenIsIdempotent(t *testing.T) {
 	}
 
 	var revokedTokens int
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT count(*)
 FROM access_tokens
 WHERE session_id = ? AND revoked_at IS NOT NULL`,
@@ -358,7 +386,7 @@ func TestValidateAccessTokenAcceptsActiveToken(t *testing.T) {
 	}
 
 	var lastValidatedAt string
-	if err := store.db.QueryRow(`
+	if err := store.db.QueryRowContext(t.Context(), `
 SELECT last_validated_at
 FROM access_tokens
 WHERE id = ?`,
@@ -392,7 +420,7 @@ func TestValidateAccessTokenRejectsInactiveTokenStates(t *testing.T) {
 			suffix: "expired",
 			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
-				_, err := store.db.Exec(`
+				_, err := store.db.ExecContext(t.Context(), `
 UPDATE access_tokens
 SET expires_at = ?
 WHERE id = ?`,
@@ -425,7 +453,7 @@ WHERE id = ?`,
 			suffix: "revoked-access",
 			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
-				_, err := store.db.Exec(`
+				_, err := store.db.ExecContext(t.Context(), `
 UPDATE access_tokens
 SET revoked_at = ?
 WHERE id = ?`,
@@ -442,7 +470,7 @@ WHERE id = ?`,
 			suffix: "disabled",
 			edit: func(t *testing.T, store *Store, login session.Login, now time.Time) {
 				t.Helper()
-				_, err := store.db.Exec(`
+				_, err := store.db.ExecContext(t.Context(), `
 UPDATE users
 SET disabled_at = ?
 WHERE id = ?`,
@@ -514,16 +542,18 @@ func tableCount(t *testing.T, store *Store, table string) int {
 	query := map[string]string{
 		"users":          `SELECT count(*) FROM users`,
 		"oauth_accounts": `SELECT count(*) FROM oauth_accounts`,
+		"oauth_flows":    `SELECT count(*) FROM oauth_flows`,
 		"token_sessions": `SELECT count(*) FROM token_sessions`,
 		"access_tokens":  `SELECT count(*) FROM access_tokens`,
 		"refresh_tokens": `SELECT count(*) FROM refresh_tokens`,
+		"session_events": `SELECT count(*) FROM session_events`,
 	}[table]
 	if query == "" {
 		t.Fatalf("unsupported table %q", table)
 	}
 
 	var count int
-	if err := store.db.QueryRow(query).Scan(&count); err != nil {
+	if err := store.db.QueryRowContext(t.Context(), query).Scan(&count); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return count

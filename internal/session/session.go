@@ -21,6 +21,8 @@ const (
 
 	RevocationReasonExplicit      = "explicit_revoke"
 	RevocationReasonRefreshReplay = "refresh_replay"
+
+	EventTypeRefreshTokenReplay = "refresh_token_replay"
 )
 
 var (
@@ -181,6 +183,11 @@ func NewLoginIDs() (LoginIDs, error) {
 // NewAccessTokenID returns a local access-token identifier.
 func NewAccessTokenID() (string, error) {
 	return RandomID("atk")
+}
+
+// NewEventID returns a local session-event identifier.
+func NewEventID() (string, error) {
+	return RandomID("evt")
 }
 
 // RandomID returns a local ID with prefix and URL-safe random suffix.

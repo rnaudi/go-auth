@@ -260,7 +260,17 @@ WHERE id = ?
 		return sessionpkg.RefreshRotationResult{}, fmt.Errorf("count rotated refresh token rows: %w", err)
 	}
 	if affected != 1 {
-		if err := revokeSession(ctx, tx, session.id, rotation.Now, sessionpkg.RevocationReasonRefreshReplay); err != nil {
+		currentGeneration, err := refreshGeneration(ctx, tx, session.id)
+		if err != nil {
+			return sessionpkg.RefreshRotationResult{}, err
+		}
+		known := knownRefreshToken{
+			sessionID:         session.id,
+			userID:            session.userID,
+			generation:        session.generation,
+			currentGeneration: currentGeneration,
+		}
+		if err := revokeKnownSession(ctx, tx, known, rotation.Now, sessionpkg.RevocationReasonRefreshReplay); err != nil {
 			return sessionpkg.RefreshRotationResult{}, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -482,28 +492,103 @@ WHERE ts.current_refresh_token_hash = ? AND ts.csrf_token_hash = ?`,
 }
 
 func revokeKnownRefreshToken(ctx context.Context, tx *sql.Tx, refreshHash, csrfHash []byte, now time.Time, reason string) error {
-	sessionID, err := lookupKnownRefreshSessionID(ctx, tx, refreshHash, csrfHash)
+	known, err := lookupKnownRefreshToken(ctx, tx, refreshHash, csrfHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sessionpkg.ErrRefreshTokenInvalid
 	}
 	if err != nil {
 		return fmt.Errorf("lookup known refresh token: %w", err)
 	}
-	return revokeSession(ctx, tx, sessionID, now, reason)
+	return revokeKnownSession(ctx, tx, known, now, reason)
 }
 
 func lookupKnownRefreshSessionID(ctx context.Context, tx *sql.Tx, refreshHash, csrfHash []byte) (string, error) {
-	var sessionID string
+	known, err := lookupKnownRefreshToken(ctx, tx, refreshHash, csrfHash)
+	return known.sessionID, err
+}
+
+type knownRefreshToken struct {
+	sessionID         string
+	userID            string
+	generation        int
+	currentGeneration int
+}
+
+func lookupKnownRefreshToken(ctx context.Context, tx *sql.Tx, refreshHash, csrfHash []byte) (knownRefreshToken, error) {
+	var known knownRefreshToken
 	err := tx.QueryRowContext(ctx, `
-SELECT rt.session_id
+SELECT rt.session_id,
+	ts.user_id,
+	rt.generation,
+	ts.refresh_generation
 FROM refresh_tokens AS rt
 JOIN token_sessions AS ts ON ts.id = rt.session_id
 WHERE rt.token_hash = ? AND ts.csrf_token_hash = ?
 LIMIT 1`,
 		refreshHash,
 		csrfHash,
-	).Scan(&sessionID)
-	return sessionID, err
+	).Scan(
+		&known.sessionID,
+		&known.userID,
+		&known.generation,
+		&known.currentGeneration,
+	)
+	return known, err
+}
+
+func refreshGeneration(ctx context.Context, tx *sql.Tx, sessionID string) (int, error) {
+	var generation int
+	err := tx.QueryRowContext(ctx, `
+SELECT refresh_generation
+FROM token_sessions
+WHERE id = ?`,
+		sessionID,
+	).Scan(&generation)
+	if err != nil {
+		return 0, fmt.Errorf("lookup refresh generation: %w", err)
+	}
+	return generation, nil
+}
+
+func revokeKnownSession(ctx context.Context, tx *sql.Tx, known knownRefreshToken, now time.Time, reason string) error {
+	if err := revokeSession(ctx, tx, known.sessionID, now, reason); err != nil {
+		return err
+	}
+	if reason == sessionpkg.RevocationReasonRefreshReplay {
+		if err := insertRefreshReplayEvent(ctx, tx, known, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertRefreshReplayEvent(ctx context.Context, tx *sql.Tx, known knownRefreshToken, now time.Time) error {
+	eventID, err := sessionpkg.NewEventID()
+	if err != nil {
+		return fmt.Errorf("create session event id: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO session_events (
+	id,
+	type,
+	session_id,
+	user_id,
+	refresh_generation,
+	current_generation,
+	created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		eventID,
+		sessionpkg.EventTypeRefreshTokenReplay,
+		known.sessionID,
+		known.userID,
+		known.generation,
+		known.currentGeneration,
+		formatTime(now),
+	)
+	if err != nil {
+		return fmt.Errorf("create refresh replay event: %w", err)
+	}
+	return nil
 }
 
 func revokeSession(ctx context.Context, tx *sql.Tx, sessionID string, now time.Time, reason string) error {

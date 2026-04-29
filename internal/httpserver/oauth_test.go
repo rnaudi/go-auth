@@ -192,6 +192,7 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 		t.Fatalf("replay status = %d, want %d", got, want)
 	}
 	assertSessionState(t, env.dbPath, 2, session.RevocationReasonRefreshReplay, 2, 2)
+	assertRefreshReplayEvent(t, env.dbPath)
 
 	afterReplayRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", nextRefresh, nextCSRF, nextCSRF.Value)
 	defer afterReplayRes.Body.Close()
@@ -382,7 +383,7 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 func (e *oauthTestEnv) sessionRequest(t *testing.T, method, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
 	t.Helper()
 
-	req, err := http.NewRequest(method, e.server.URL+path, nil)
+	req, err := http.NewRequestWithContext(t.Context(), method, e.server.URL+path, nil)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
@@ -568,9 +569,12 @@ func assertAuthRows(t *testing.T, path, refreshToken string) {
 			t.Fatalf("%s rows = %d, want %d", table, got, want)
 		}
 	}
+	if got, want := countRows(t, db, "session_events"), 0; got != want {
+		t.Fatalf("session_events rows = %d, want %d", got, want)
+	}
 
 	var consumed int
-	if err := db.QueryRow(`SELECT count(*) FROM oauth_flows WHERE consumed_at IS NOT NULL`).Scan(&consumed); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM oauth_flows WHERE consumed_at IS NOT NULL`).Scan(&consumed); err != nil {
 		t.Fatalf("query consumed oauth flows: %v", err)
 	}
 	if got, want := consumed, 1; got != want {
@@ -578,7 +582,7 @@ func assertAuthRows(t *testing.T, path, refreshToken string) {
 	}
 
 	var refreshHash []byte
-	if err := db.QueryRow(`SELECT current_refresh_token_hash FROM token_sessions`).Scan(&refreshHash); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT current_refresh_token_hash FROM token_sessions`).Scan(&refreshHash); err != nil {
 		t.Fatalf("query refresh token hash: %v", err)
 	}
 	if bytes.Equal(refreshHash, []byte(refreshToken)) {
@@ -601,7 +605,7 @@ func assertSessionState(t *testing.T, path string, generation int, reason string
 	var gotGeneration int
 	var revokedAt sql.NullString
 	var gotReason sql.NullString
-	if err := db.QueryRow(`
+	if err := db.QueryRowContext(t.Context(), `
 SELECT refresh_generation, revoked_at, revocation_reason
 FROM token_sessions`).Scan(&gotGeneration, &revokedAt, &gotReason); err != nil {
 		t.Fatalf("query token session state: %v", err)
@@ -633,6 +637,37 @@ FROM token_sessions`).Scan(&gotGeneration, &revokedAt, &gotReason); err != nil {
 	}
 }
 
+func assertRefreshReplayEvent(t *testing.T, path string) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("open sqlite reader: %v", err)
+	}
+	defer db.Close()
+
+	if got, want := countRows(t, db, "session_events"), 1; got != want {
+		t.Fatalf("session_events rows = %d, want %d", got, want)
+	}
+
+	var eventType string
+	var refreshGeneration, currentGeneration int
+	if err := db.QueryRowContext(t.Context(), `
+SELECT type, refresh_generation, current_generation
+FROM session_events`).Scan(&eventType, &refreshGeneration, &currentGeneration); err != nil {
+		t.Fatalf("query session event: %v", err)
+	}
+	if got, want := eventType, session.EventTypeRefreshTokenReplay; got != want {
+		t.Fatalf("session event type = %q, want %q", got, want)
+	}
+	if got, want := refreshGeneration, 1; got != want {
+		t.Fatalf("session event refresh generation = %d, want %d", got, want)
+	}
+	if got, want := currentGeneration, 2; got != want {
+		t.Fatalf("session event current generation = %d, want %d", got, want)
+	}
+}
+
 func countRows(t *testing.T, db *sql.DB, table string) int {
 	t.Helper()
 
@@ -643,13 +678,14 @@ func countRows(t *testing.T, db *sql.DB, table string) int {
 		"token_sessions": `SELECT count(*) FROM token_sessions`,
 		"access_tokens":  `SELECT count(*) FROM access_tokens`,
 		"refresh_tokens": `SELECT count(*) FROM refresh_tokens`,
+		"session_events": `SELECT count(*) FROM session_events`,
 	}[table]
 	if query == "" {
 		t.Fatalf("unsupported table %q", table)
 	}
 
 	var count int
-	if err := db.QueryRow(query).Scan(&count); err != nil {
+	if err := db.QueryRowContext(t.Context(), query).Scan(&count); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return count

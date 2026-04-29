@@ -10,7 +10,7 @@ The implemented surface is intentionally small:
 - `GET /login/github/callback`
 - `POST /session/refresh`
 - `DELETE /session`
-- a thin `go-auth` command
+- a thin `go-auth` command with `go-auth cleanup` for storage maintenance
 - standard-library HTTP integration tests with a fake GitHub provider
 - SQLite schema migrations through `database/sql` and `go-sqlite3`
 
@@ -21,6 +21,8 @@ The current first auth slice focuses on:
 - local access and refresh token issuance
 - hashed refresh-token storage and rotation
 - opaque access-token validation through the auth service boundary
+- refresh-token replay events without token material
+- fixed-window lifecycle cleanup for inactive auth rows
 - keeping the service standard-library shaped and dependency-light
 
 `go-auth` does not manage passwords, act as an OAuth authorization server,

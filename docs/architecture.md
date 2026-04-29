@@ -121,13 +121,16 @@ Implemented access-token validation flow:
 
 ### Command Layer
 
-Implemented responsibility: process startup and dependency wiring.
+Implemented responsibility: process startup, dependency wiring, the default
+HTTP server command, and one-shot storage maintenance commands such as
+`go-auth cleanup`.
 
 ### Config Layer
 
 Implemented responsibility: load and validate runtime address, SQLite path,
 public origin, GitHub OAuth configuration, encryption key material, and cookie
-security mode without printing raw secret values.
+security mode without printing raw secret values. Storage-only commands load
+only the SQLite path they need.
 
 ### Auth Layer
 
@@ -168,9 +171,10 @@ SQLite is the accepted persistence engine. The initial schema creates:
 - OAuth flow state
 - token sessions
 - access and refresh token metadata
+- safe session lifecycle events
 
 Any password, additional upstream provider, OIDC provider, operator revocation,
-or audit model beyond the MVP needs a spec and likely an ADR before
+or general audit model beyond the MVP needs a spec and likely an ADR before
 implementation.
 
 ## Operational Concerns
@@ -185,7 +189,9 @@ Security constraints are central:
 - health checks must not disclose secret state
 - failure behavior must be safe and testable
 
-Operational behavior is not specified yet.
+Operators can run `go-auth cleanup` with only `GO_AUTH_DATABASE_PATH`. Cleanup
+applies fixed MVP retention windows once, prints aggregate deletion counts, and
+does not expose row data.
 
 ## Build and Runtime Boundaries
 

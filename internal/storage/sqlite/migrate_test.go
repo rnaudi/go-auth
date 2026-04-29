@@ -11,7 +11,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 
 	store := openTestStore(t)
 
-	rows, err := store.db.Query(`
+	rows, err := store.db.QueryContext(t.Context(), `
 SELECT name
 FROM sqlite_master
 WHERE type = 'table'
@@ -39,6 +39,7 @@ ORDER BY name`)
 		"oauth_flows",
 		"refresh_tokens",
 		"schema_migrations",
+		"session_events",
 		"token_sessions",
 		"users",
 	}
@@ -62,7 +63,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 
 	var count int
-	err := store.db.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&count)
+	err := store.db.QueryRowContext(t.Context(), `SELECT count(*) FROM schema_migrations`).Scan(&count)
 	if err != nil {
 		t.Fatalf("query schema_migrations: %v", err)
 	}
@@ -77,7 +78,7 @@ func TestMigrateAddsCSRFTokenHash(t *testing.T) {
 	store := openTestStore(t)
 
 	var found bool
-	rows, err := store.db.Query(`PRAGMA table_info(token_sessions)`)
+	rows, err := store.db.QueryContext(t.Context(), `PRAGMA table_info(token_sessions)`)
 	if err != nil {
 		t.Fatalf("query token_sessions columns: %v", err)
 	}
@@ -104,12 +105,58 @@ func TestMigrateAddsCSRFTokenHash(t *testing.T) {
 	}
 }
 
+func TestMigrateCreatesSessionEvents(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+
+	rows, err := store.db.QueryContext(t.Context(), `PRAGMA table_info(session_events)`)
+	if err != nil {
+		t.Fatalf("query session_events columns: %v", err)
+	}
+	defer rows.Close()
+
+	var got []string
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notNull int
+		var defaultValue sql.NullString
+		var primaryKey int
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &defaultValue, &primaryKey); err != nil {
+			t.Fatalf("scan column: %v", err)
+		}
+		got = append(got, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate columns: %v", err)
+	}
+
+	want := []string{
+		"id",
+		"type",
+		"session_id",
+		"user_id",
+		"refresh_generation",
+		"current_generation",
+		"created_at",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("session_events columns = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("session_events columns = %v, want %v", got, want)
+		}
+	}
+}
+
 func TestForeignKeysAreEnforced(t *testing.T) {
 	t.Parallel()
 
 	store := openTestStore(t)
 
-	_, err := store.db.Exec(`
+	_, err := store.db.ExecContext(t.Context(), `
 INSERT INTO oauth_accounts (
 	id,
 	user_id,
@@ -139,7 +186,7 @@ func TestProviderUserIDIsUnique(t *testing.T) {
 	insertUser(t, store.db, "user_2")
 	insertAccount(t, store.db, "acct_1", "user_1", "12345")
 
-	_, err := store.db.Exec(`
+	_, err := store.db.ExecContext(t.Context(), `
 INSERT INTO oauth_accounts (
 	id,
 	user_id,
@@ -196,7 +243,7 @@ func openTestStore(t *testing.T) *Store {
 func insertUser(t *testing.T, db *sql.DB, id string) {
 	t.Helper()
 
-	_, err := db.Exec(`
+	_, err := db.ExecContext(t.Context(), `
 INSERT INTO users (
 	id,
 	display_name,
@@ -216,7 +263,7 @@ INSERT INTO users (
 func insertAccount(t *testing.T, db *sql.DB, id, userID, providerUserID string) {
 	t.Helper()
 
-	_, err := db.Exec(`
+	_, err := db.ExecContext(t.Context(), `
 INSERT INTO oauth_accounts (
 	id,
 	user_id,

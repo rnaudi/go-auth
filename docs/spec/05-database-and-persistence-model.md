@@ -392,20 +392,19 @@ Expiry rules:
 
 Cleanup rules:
 
-- Expired OAuth flows may be deleted.
-- Consumed OAuth flows may be deleted after a short retention window if replay
-  detection no longer needs them.
-- Expired or revoked token sessions may be deleted after an operator-defined
-  retention window.
+- Expired unconsumed OAuth flows may be deleted after 1 hour.
+- Consumed OAuth flows may be deleted 1 hour after `consumed_at`.
+- Expired or revoked access tokens may be deleted after 24 hours.
+- Expired or revoked token sessions may be deleted after 30 days. Deleting a
+  token session may cascade to its refresh-token and access-token rows.
+- Session lifecycle events may be deleted after 90 days.
+- Cleanup runs through the one-shot `go-auth cleanup` command so operators can
+  schedule it externally.
 - Cleanup must not log token hashes, plaintext tokens, state values, or PKCE
   verifier material.
 
-Open retention questions:
-
-- How long should consumed OAuth flows remain for replay detection?
-- How long should revoked token sessions remain for operator inspection?
-- Does the MVP need a cleanup command, an in-process background task, or manual
-  SQL runbook?
+The accepted cleanup and replay-event decision is recorded in
+`docs/designs/0006-session-lifecycle-cleanup-and-events.md`.
 
 ## SQLite Implementation Decision Points
 
@@ -437,8 +436,8 @@ Migration requirements:
 - token, OAuth, and user-data columns are never dumped into logs during
   migration failures
 
-The first implementation should start with a small schema and avoid premature
-generalization. Adding provider-token storage, audit events, organization
+The first implementation should stay small and avoid premature generalization.
+Adding provider-token storage, a general audit-event model, organization
 membership, or authorization policy requires a later spec or ADR.
 
 ## Security and Privacy Constraints
@@ -487,6 +486,7 @@ Persistence tests should cover:
 - concurrent refresh attempts with the same token allow at most one success
 - revoked and expired sessions cannot refresh
 - cleanup removes eligible expired rows without removing active sessions
+- replay events are recorded without token material
 - errors and logs do not contain plaintext token, state, authorization code, or
   PKCE verifier values
 
@@ -502,14 +502,15 @@ Test constraints:
 
 ## Acceptance Criteria
 
-- The implementation creates the five MVP entities: `users`,
-  `oauth_accounts`, `oauth_flows`, `token_sessions`, and `refresh_tokens`.
+- The implementation creates the MVP entities: `users`, `oauth_accounts`,
+  `oauth_flows`, `token_sessions`, `refresh_tokens`, `access_tokens`, and
+  `session_events`.
 - Storage constraints prevent duplicate GitHub account links.
 - OAuth flow rows are short-lived and single-use.
 - Token-session rows support hashed refresh-token lookup, rotation, expiry, and
   revocation.
 - Callback and refresh state changes have clear transaction boundaries.
-- Cleanup behavior is specified for expired flows and sessions.
+- Cleanup behavior is specified and implemented through `go-auth cleanup`.
 - SQLite is used as the first database engine.
 - The migration approach is explicit in design and implementation.
 - Security constraints prohibit plaintext bearer values, provider secrets, and
@@ -520,11 +521,6 @@ Test constraints:
 - Should user email be required, optional, or verified through a GitHub emails
   endpoint?
 - Should one local user be allowed to link more than one GitHub account later?
-- What retention windows should apply to consumed flows and revoked sessions?
-- Should cleanup run in-process, through an admin command, or through external
-  scheduler automation?
-- Does the MVP need immutable audit events, or are row lifecycle timestamps
-  enough?
 
 ## References
 

@@ -161,6 +161,24 @@ Current runtime variables:
 
 Do not commit real values for any secret variable.
 
+## Commands
+
+Start the HTTP server with no command arguments:
+
+```bash
+go-auth
+```
+
+Run one storage cleanup pass with only `GO_AUTH_DATABASE_PATH` set:
+
+```bash
+go-auth cleanup
+```
+
+Cleanup opens SQLite, runs migrations, applies the fixed retention policy from
+`docs/designs/0006-session-lifecycle-cleanup-and-events.md`, and prints only
+aggregate row counts.
+
 ## Workflow
 
 Use `jj` for version control and Beads (`bd`) for issue tracking. The

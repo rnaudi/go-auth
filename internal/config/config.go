@@ -23,6 +23,11 @@ type Config struct {
 	CookieSecure       bool
 }
 
+// StorageConfig contains settings needed for storage-only commands.
+type StorageConfig struct {
+	DatabasePath string
+}
+
 // Load reads runtime configuration from lookup.
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	addr := DefaultAddr
@@ -72,6 +77,15 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		EncryptionKey:      key,
 		CookieSecure:       cookieSecure,
 	}, nil
+}
+
+// LoadStorage reads runtime configuration for storage-only commands.
+func LoadStorage(lookup func(string) (string, bool)) (StorageConfig, error) {
+	dbPath, err := required(lookup, "GO_AUTH_DATABASE_PATH")
+	if err != nil {
+		return StorageConfig{}, err
+	}
+	return StorageConfig{DatabasePath: dbPath}, nil
 }
 
 func required(lookup func(string) (string, bool), name string) (string, error) {

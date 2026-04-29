@@ -46,3 +46,15 @@ func TestNewLoginIDsUsesExpectedPrefixes(t *testing.T) {
 		t.Fatalf("AccessTokenID = %q, want prefix atk_", got.AccessTokenID)
 	}
 }
+
+func TestNewEventIDUsesExpectedPrefix(t *testing.T) {
+	t.Parallel()
+
+	got, err := NewEventID()
+	if err != nil {
+		t.Fatalf("NewEventID() error = %v", err)
+	}
+	if !strings.HasPrefix(got, "evt_") {
+		t.Fatalf("NewEventID() = %q, want prefix evt_", got)
+	}
+}

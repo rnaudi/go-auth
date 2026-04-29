@@ -74,7 +74,11 @@ Current condition:
   rotation, and replay handling
 - SQLite-backed refresh-token rotation and replay revocation are implemented
 - browser logout revokes the current token family and clears cookies
-- replay event emission and cleanup policy remain future work
+- refresh-token replay records a safe `refresh_token_replay` session event
+  without token material
+- lifecycle cleanup is implemented through `go-auth cleanup` with the fixed MVP
+  retention windows from
+  `docs/designs/0006-session-lifecycle-cleanup-and-events.md`
 - implementation guidance requires standard-library-first Go and
   standard-library-only tests by default
 

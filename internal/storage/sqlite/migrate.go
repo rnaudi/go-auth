@@ -126,6 +126,25 @@ SELECT
 FROM token_sessions;
 `,
 	},
+	{
+		version: 4,
+		name:    "session lifecycle events",
+		sql: `
+CREATE TABLE session_events (
+	id TEXT PRIMARY KEY,
+	type TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	refresh_generation INTEGER,
+	current_generation INTEGER,
+	created_at TEXT NOT NULL
+);
+
+CREATE INDEX session_events_type_created_at_idx ON session_events(type, created_at);
+CREATE INDEX session_events_session_id_idx ON session_events(session_id);
+CREATE INDEX session_events_created_at_idx ON session_events(created_at);
+`,
+	},
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
