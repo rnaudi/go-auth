@@ -8,8 +8,9 @@ runtime auth configuration, HTTP server wiring, `GET /healthz`, `GET /readyz`,
 GitHub login and callback routes, SQLite schema migrations, encrypted PKCE
 verifier storage, local user/account upsert, and browser credential cookie
 issuance. Refresh-token rotation, replay revocation, and browser logout are
-implemented. Opaque access-token validation exists as an in-process auth
-service boundary. HTTP introspection remains specified but not implemented.
+implemented with CSRF proof and present-Origin checks. Opaque access-token
+validation exists as an in-process auth service boundary. HTTP introspection
+remains specified but not implemented.
 
 ## System Context
 
@@ -105,16 +106,17 @@ Implemented GitHub login flow:
 
 Implemented token-session flow:
 
-1. refresh requests present the refresh cookie and echo the CSRF cookie through
-   `X-CSRF-Token`
+1. refresh requests present the refresh cookie, echo the CSRF cookie through
+   `X-CSRF-Token`, and pass the configured public-origin check when `Origin` is
+   present
 2. SQLite verifies the current refresh-token hash and CSRF hash in one storage
    transition
 3. successful refresh marks the previous generation used, stores the next
    refresh-token hash, increments the generation, and stores a new access-token
    hash
 4. replay of a rotated refresh token revokes the affected token family
-5. logout requests mark the current token family revoked and clear browser
-   cookies
+5. logout requests pass the same present-Origin and CSRF checks, mark the
+   current token family revoked, and clear browser cookies
 
 Implemented access-token validation flow:
 
@@ -145,8 +147,8 @@ only the SQLite path they need.
 
 Implemented responsibility: orchestrate GitHub login and callback
 behavior, provider calls, local session creation, refresh-token rotation, CSRF
-proof checking, replay handling, logout, cookie delivery, and in-process
-opaque access-token validation.
+proof and Origin checking, replay handling, logout, cookie delivery, and
+in-process opaque access-token validation.
 
 The auth layer should not own reusable resource clients or token-session
 primitives. Provider HTTP calls, high-entropy secret generation, and

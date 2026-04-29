@@ -70,8 +70,9 @@ Current condition:
 - the repo has a Go service with GitHub login and callback routes
 - the callback issues HTTP-only access and refresh cookies and a readable CSRF
   cookie
-- refresh and logout endpoints are implemented with CSRF proof, refresh-token
-  rotation, replay revocation, and cookie clearing
+- refresh and logout endpoints are implemented with CSRF proof, Origin checks
+  when the header is present, refresh-token rotation, replay revocation, and
+  cookie clearing
 - `docs/spec/02-github-oauth-pkce-mvp.md` identifies browser token delivery as
   part of the MVP contract
 - `docs/security.md` requires bearer credentials and refresh tokens to stay out
@@ -357,11 +358,13 @@ Test coverage should include:
 
 - OAuth callback sets credential cookies with required attributes
 - callback responses do not include token values in JSON or HTML
-- refresh requires a valid refresh cookie and CSRF proof
+- refresh requires a valid refresh cookie, CSRF proof, and matching Origin when
+  the header is present
 - refresh rotates the refresh token and replaces cookies
 - refresh rejects missing, expired, revoked, consumed, or reused refresh tokens
 - logout clears cookies and revokes the current session
-- unsafe methods reject missing or mismatched CSRF proof
+- unsafe methods reject missing or mismatched CSRF proof and mismatched Origin
+  when the header is present
 - local HTTP mode omits `Secure` only when explicitly configured for localhost
 - error responses do not contain supplied token, cookie, OAuth, PKCE, or
   provider secret values
@@ -404,11 +407,12 @@ Costs:
   bounded lifetime, and no `Domain` by default.
 - Browser OAuth and refresh responses do not include access-token or
   refresh-token values in JSON, HTML, URLs, or redirects.
-- Refresh uses the refresh cookie, requires CSRF proof, rotates refresh tokens,
-  and replaces credential cookies.
-- Logout uses CSRF proof, revokes the current token session, and clears
-  credential cookies.
-- CSRF failures do not rotate or revoke valid sessions.
+- Refresh uses the refresh cookie, requires CSRF proof and a matching Origin
+  when the header is present, rotates refresh tokens, and replaces credential
+  cookies.
+- Logout uses CSRF proof and a matching Origin when the header is present,
+  revokes the current token session, and clears credential cookies.
+- CSRF and Origin failures do not rotate or revoke valid sessions.
 - Error responses are stable, bounded, and do not echo secret or bearer values.
 - Local plain-HTTP cookie mode is explicitly restricted to localhost
   development.

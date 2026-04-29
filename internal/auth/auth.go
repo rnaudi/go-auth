@@ -267,6 +267,10 @@ func (s *Service) HandleSessionRefresh(w http.ResponseWriter, r *http.Request) {
 		writeSafeError(w, http.StatusUnauthorized)
 		return
 	}
+	if !requestOriginAllowed(r, s.publicOrigin) {
+		writeSafeError(w, http.StatusForbidden)
+		return
+	}
 	csrfToken, ok := validCSRFProof(r)
 	if !ok {
 		writeSafeError(w, http.StatusForbidden)
@@ -312,6 +316,10 @@ func (s *Service) HandleSessionRefresh(w http.ResponseWriter, r *http.Request) {
 func (s *Service) HandleSessionLogout(w http.ResponseWriter, r *http.Request) {
 	refreshToken, ok := cookieValue(r, session.RefreshCookieName)
 	if ok {
+		if !requestOriginAllowed(r, s.publicOrigin) {
+			writeSafeError(w, http.StatusForbidden)
+			return
+		}
 		csrfToken, valid := validCSRFProof(r)
 		if !valid {
 			writeSafeError(w, http.StatusForbidden)
@@ -439,6 +447,15 @@ func validCSRFProof(r *http.Request) (string, bool) {
 		return "", false
 	}
 	return csrfToken, true
+}
+
+func requestOriginAllowed(r *http.Request, publicOrigin string) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	got, err := normalizeOrigin(origin)
+	return err == nil && got == publicOrigin
 }
 
 func cookieValue(r *http.Request, name string) (string, bool) {

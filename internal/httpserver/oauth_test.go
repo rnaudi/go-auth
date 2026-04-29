@@ -215,6 +215,87 @@ func TestOAuthTokenRefreshRequiresCSRFProof(t *testing.T) {
 	assertSessionState(t, env.dbPath, 1, "", 1, 1)
 }
 
+func TestSessionRefreshAcceptsMatchingOrigin(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	res := env.sessionRequestWithOrigin(
+		t,
+		http.MethodPost,
+		"/session/refresh",
+		login.refresh,
+		login.csrf,
+		login.csrf.Value,
+		"https://auth.example.test",
+	)
+	defer res.Body.Close()
+	if got, want := res.StatusCode, http.StatusNoContent; got != want {
+		t.Fatalf("refresh status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 2, "", 2, 2)
+}
+
+func TestSessionMutationsRejectMismatchedOrigin(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	refreshRes := env.sessionRequestWithOrigin(
+		t,
+		http.MethodPost,
+		"/session/refresh",
+		login.refresh,
+		login.csrf,
+		login.csrf.Value,
+		"https://evil.example.test",
+	)
+	defer refreshRes.Body.Close()
+	if got, want := refreshRes.StatusCode, http.StatusForbidden; got != want {
+		t.Fatalf("refresh status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 1, "", 1, 1)
+
+	logoutRes := env.sessionRequestWithOrigin(
+		t,
+		http.MethodDelete,
+		"/session",
+		login.refresh,
+		login.csrf,
+		login.csrf.Value,
+		"https://evil.example.test",
+	)
+	defer logoutRes.Body.Close()
+	if got, want := logoutRes.StatusCode, http.StatusForbidden; got != want {
+		t.Fatalf("logout status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 1, "", 1, 1)
+}
+
+func TestSessionRefreshRejectsMalformedOrigin(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnv(t)
+	login := env.login(t, "/done")
+
+	res := env.sessionRequestWithOrigin(
+		t,
+		http.MethodPost,
+		"/session/refresh",
+		login.refresh,
+		login.csrf,
+		login.csrf.Value,
+		"null",
+	)
+	defer res.Body.Close()
+	if got, want := res.StatusCode, http.StatusForbidden; got != want {
+		t.Fatalf("refresh status = %d, want %d", got, want)
+	}
+	assertSessionState(t, env.dbPath, 1, "", 1, 1)
+}
+
 func TestSessionLogoutClearsCookiesAndStopsRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -383,6 +464,12 @@ func (e *oauthTestEnv) login(t *testing.T, redirectTarget string) loginCookies {
 func (e *oauthTestEnv) sessionRequest(t *testing.T, method, path string, refresh, csrf *http.Cookie, csrfHeader string) *http.Response {
 	t.Helper()
 
+	return e.sessionRequestWithOrigin(t, method, path, refresh, csrf, csrfHeader, "")
+}
+
+func (e *oauthTestEnv) sessionRequestWithOrigin(t *testing.T, method, path string, refresh, csrf *http.Cookie, csrfHeader, origin string) *http.Response {
+	t.Helper()
+
 	req, err := http.NewRequestWithContext(t.Context(), method, e.server.URL+path, nil)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
@@ -395,6 +482,9 @@ func (e *oauthTestEnv) sessionRequest(t *testing.T, method, path string, refresh
 	}
 	if csrfHeader != "" {
 		req.Header.Set(session.CSRFHeaderName, csrfHeader)
+	}
+	if origin != "" {
+		req.Header.Set("Origin", origin)
 	}
 
 	res, err := e.client.Do(req)
