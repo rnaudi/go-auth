@@ -45,7 +45,7 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 		Store:              store,
 		PublicOrigin:       "https://auth.example.test",
 		EncryptionKey:      []byte("0123456789abcdef0123456789abcdef"),
-		CookieSecure:       false,
+		CookieSecure:       true,
 		GitHubClientID:     "test-client-id",
 		GitHubClientSecret: "test-client-secret",
 		GitHubAuthURL:      provider.URL + "/login/oauth/authorize",
@@ -122,9 +122,9 @@ func TestGitHubOAuthLoginFlow(t *testing.T) {
 	access := requiredCookie(t, cookies, session.AccessCookieName)
 	refresh := requiredCookie(t, cookies, session.RefreshCookieName)
 	csrf := requiredCookie(t, cookies, session.CSRFCookieName)
-	assertCredentialCookie(t, access, "/", "gat_")
-	assertCredentialCookie(t, refresh, "/session", "grt_")
-	assertCSRFCookie(t, csrf)
+	assertCredentialCookie(t, access, "/", "gat_", true)
+	assertCredentialCookie(t, refresh, "/session", "grt_", true)
+	assertCSRFCookie(t, csrf, true)
 
 	body, err := io.ReadAll(callbackRes.Body)
 	if err != nil {
@@ -170,9 +170,9 @@ func TestOAuthTokenRefreshRotatesCookiesAndReplayRevokesSession(t *testing.T) {
 	nextAccess := requiredCookie(t, refreshRes.Cookies(), session.AccessCookieName)
 	nextRefresh := requiredCookie(t, refreshRes.Cookies(), session.RefreshCookieName)
 	nextCSRF := requiredCookie(t, refreshRes.Cookies(), session.CSRFCookieName)
-	assertCredentialCookie(t, nextAccess, "/", "gat_")
-	assertCredentialCookie(t, nextRefresh, "/session", "grt_")
-	assertCSRFCookie(t, nextCSRF)
+	assertCredentialCookie(t, nextAccess, "/", "gat_", true)
+	assertCredentialCookie(t, nextRefresh, "/session", "grt_", true)
+	assertCSRFCookie(t, nextCSRF, true)
 	if nextAccess.Value == login.access.Value {
 		t.Fatal("refresh returned the previous access token")
 	}
@@ -228,7 +228,7 @@ func TestSessionRefreshAcceptsMatchingOrigin(t *testing.T) {
 		login.refresh,
 		login.csrf,
 		login.csrf.Value,
-		"https://auth.example.test",
+		env.publicOrigin,
 	)
 	defer res.Body.Close()
 	if got, want := res.StatusCode, http.StatusNoContent; got != want {
@@ -296,6 +296,17 @@ func TestSessionRefreshRejectsMalformedOrigin(t *testing.T) {
 	assertSessionState(t, env.dbPath, 1, "", 1, 1)
 }
 
+func TestGitHubOAuthLocalHTTPCookiesOmitSecure(t *testing.T) {
+	t.Parallel()
+
+	env := newOAuthTestEnvWithConfig(t, "http://localhost:8080", false)
+	login := env.login(t, "/done")
+
+	assertCredentialCookie(t, login.access, "/", "gat_", false)
+	assertCredentialCookie(t, login.refresh, "/session", "grt_", false)
+	assertCSRFCookie(t, login.csrf, false)
+}
+
 func TestSessionLogoutClearsCookiesAndStopsRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -307,9 +318,9 @@ func TestSessionLogoutClearsCookiesAndStopsRefresh(t *testing.T) {
 	if got, want := logoutRes.StatusCode, http.StatusNoContent; got != want {
 		t.Fatalf("logout status = %d, want %d", got, want)
 	}
-	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.AccessCookieName), "/")
-	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.RefreshCookieName), "/session")
-	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.CSRFCookieName), "/")
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.AccessCookieName), "/", true)
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.RefreshCookieName), "/session", true)
+	assertClearedCookie(t, requiredCookie(t, logoutRes.Cookies(), session.CSRFCookieName), "/", true)
 	assertSessionState(t, env.dbPath, 1, session.RevocationReasonExplicit, 1, 1)
 
 	refreshRes := env.sessionRequest(t, http.MethodPost, "/session/refresh", login.refresh, login.csrf, login.csrf.Value)
@@ -357,7 +368,8 @@ type oauthTestEnv struct {
 	service *auth.Service
 	dbPath  string
 
-	provider *fakeGitHub
+	provider     *fakeGitHub
+	publicOrigin string
 }
 
 type loginCookies struct {
@@ -367,6 +379,12 @@ type loginCookies struct {
 }
 
 func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
+	t.Helper()
+
+	return newOAuthTestEnvWithConfig(t, "https://auth.example.test", true)
+}
+
+func newOAuthTestEnvWithConfig(t *testing.T, publicOrigin string, cookieSecure bool) *oauthTestEnv {
 	t.Helper()
 
 	provider := newFakeGitHub(t)
@@ -389,9 +407,9 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 
 	service, err := auth.New(auth.Config{
 		Store:              store,
-		PublicOrigin:       "https://auth.example.test",
+		PublicOrigin:       publicOrigin,
 		EncryptionKey:      []byte("0123456789abcdef0123456789abcdef"),
-		CookieSecure:       false,
+		CookieSecure:       cookieSecure,
 		GitHubClientID:     "test-client-id",
 		GitHubClientSecret: "test-client-secret",
 		GitHubAuthURL:      provider.URL + "/login/oauth/authorize",
@@ -411,11 +429,12 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 		return http.ErrUseLastResponse
 	}
 	return &oauthTestEnv{
-		server:   server,
-		client:   client,
-		service:  service,
-		dbPath:   path,
-		provider: provider,
+		server:       server,
+		client:       client,
+		service:      service,
+		dbPath:       path,
+		provider:     provider,
+		publicOrigin: publicOrigin,
 	}
 }
 
@@ -584,7 +603,7 @@ func requiredCookie(t *testing.T, cookies []*http.Cookie, name string) *http.Coo
 	return nil
 }
 
-func assertCredentialCookie(t *testing.T, cookie *http.Cookie, path, prefix string) {
+func assertCredentialCookie(t *testing.T, cookie *http.Cookie, path, prefix string, secure bool) {
 	t.Helper()
 
 	if !strings.HasPrefix(cookie.Value, prefix) {
@@ -593,8 +612,8 @@ func assertCredentialCookie(t *testing.T, cookie *http.Cookie, path, prefix stri
 	if !cookie.HttpOnly {
 		t.Fatalf("cookie %q HttpOnly = false, want true", cookie.Name)
 	}
-	if cookie.Secure {
-		t.Fatalf("cookie %q Secure = true, want false in test config", cookie.Name)
+	if got, want := cookie.Secure, secure; got != want {
+		t.Fatalf("cookie %q Secure = %t, want %t", cookie.Name, got, want)
 	}
 	if got, want := cookie.Path, path; got != want {
 		t.Fatalf("cookie %q path = %q, want %q", cookie.Name, got, want)
@@ -607,7 +626,7 @@ func assertCredentialCookie(t *testing.T, cookie *http.Cookie, path, prefix stri
 	}
 }
 
-func assertCSRFCookie(t *testing.T, cookie *http.Cookie) {
+func assertCSRFCookie(t *testing.T, cookie *http.Cookie, secure bool) {
 	t.Helper()
 
 	if !strings.HasPrefix(cookie.Value, "csrf_") {
@@ -616,12 +635,15 @@ func assertCSRFCookie(t *testing.T, cookie *http.Cookie) {
 	if cookie.HttpOnly {
 		t.Fatal("csrf cookie HttpOnly = true, want false")
 	}
+	if got, want := cookie.Secure, secure; got != want {
+		t.Fatalf("csrf cookie Secure = %t, want %t", got, want)
+	}
 	if got, want := cookie.Path, "/"; got != want {
 		t.Fatalf("csrf cookie path = %q, want %q", got, want)
 	}
 }
 
-func assertClearedCookie(t *testing.T, cookie *http.Cookie, path string) {
+func assertClearedCookie(t *testing.T, cookie *http.Cookie, path string, secure bool) {
 	t.Helper()
 
 	if cookie.Value != "" {
@@ -629,6 +651,9 @@ func assertClearedCookie(t *testing.T, cookie *http.Cookie, path string) {
 	}
 	if got, want := cookie.Path, path; got != want {
 		t.Fatalf("cookie %q path = %q, want %q", cookie.Name, got, want)
+	}
+	if got, want := cookie.Secure, secure; got != want {
+		t.Fatalf("cookie %q Secure = %t, want %t", cookie.Name, got, want)
 	}
 	if cookie.Expires.After(time.Unix(1, 0)) {
 		t.Fatalf("cookie %q expires = %v, want expired", cookie.Name, cookie.Expires)

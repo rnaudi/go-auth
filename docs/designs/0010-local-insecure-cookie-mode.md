@@ -55,7 +55,8 @@ Key invariants:
 - Make the local-only cookie rule executable at startup.
 - Keep the default production behavior unchanged.
 - Preserve plain `http://localhost` and loopback development.
-- Keep validation in the config layer before auth wiring and HTTP serving.
+- Keep validation in the config layer before auth wiring and HTTP serving, and
+  repeat the invariant in the auth constructor for direct package wiring.
 - Cover accepted and rejected origins with standard-library tests.
 
 ### Non-goals
@@ -129,10 +130,15 @@ succeed.
 ## Implementation Notes
 
 - Add config-layer validation after origin normalization and boolean parsing.
+- Add auth-constructor validation for callers that wire `auth.Config`
+  directly.
 - Treat `localhost` case-insensitively.
 - Use standard-library IP parsing to recognize loopback IP addresses.
 - Add config tests for accepted localhost/loopback origins and rejected
   production, TLS-local, private-network, and public-HTTP origins.
+- Add auth-constructor tests for the same invariant and HTTP integration tests
+  showing Secure cookies by default and omitted Secure cookies only in local
+  HTTP mode.
 
 Quality gate:
 

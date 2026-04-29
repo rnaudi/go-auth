@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -84,6 +85,9 @@ func New(cfg Config) (*Service, error) {
 	origin, err := normalizeOrigin(cfg.PublicOrigin)
 	if err != nil {
 		return nil, err
+	}
+	if !cfg.CookieSecure && !localHTTPOrigin(origin) {
+		return nil, fmt.Errorf("auth cookie secure false requires public origin to use http localhost or loopback")
 	}
 	if len(cfg.EncryptionKey) != 32 {
 		return nil, fmt.Errorf("auth encryption key must be 32 bytes")
@@ -499,6 +503,22 @@ func normalizeOrigin(raw string) (string, error) {
 		return "", fmt.Errorf("public origin must include only scheme and host")
 	}
 	return u.String(), nil
+}
+
+func localHTTPOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 func durationOrDefault(value, fallback time.Duration) time.Duration {

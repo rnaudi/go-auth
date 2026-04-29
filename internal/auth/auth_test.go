@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,6 +48,63 @@ func TestNewRejectsAccessTokenTTLAboveMaximum(t *testing.T) {
 	}
 	if got, want := err.Error(), "access token ttl must not exceed 1h0m0s"; got != want {
 		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func TestNewAcceptsInsecureCookieModeForLocalHTTPOrigins(t *testing.T) {
+	t.Parallel()
+
+	for _, origin := range []string{
+		"http://localhost:8080",
+		"http://127.0.0.1:8080",
+		"http://[::1]:8080",
+	} {
+		origin := origin
+		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := testConfig(Config{})
+			cfg.PublicOrigin = origin
+			cfg.CookieSecure = false
+			if _, err := New(cfg); err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+		})
+	}
+}
+
+func TestNewRejectsInsecureCookieModeOutsideLocalHTTP(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		origin string
+	}{
+		{name: "production https", origin: "https://auth.example.test"},
+		{name: "localhost https", origin: "https://localhost:8443"},
+		{name: "private network http", origin: "http://192.168.1.10:8080"},
+		{name: "public http", origin: "http://auth.example.test"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := testConfig(Config{})
+			cfg.PublicOrigin = tc.origin
+			cfg.CookieSecure = false
+			_, err := New(cfg)
+			if err == nil {
+				t.Fatal("New() error = nil, want non-nil")
+			}
+			want := "auth cookie secure false requires public origin to use http localhost or loopback"
+			if got := err.Error(); got != want {
+				t.Fatalf("error = %q, want %q", got, want)
+			}
+			if strings.Contains(err.Error(), tc.origin) {
+				t.Fatalf("error %q contains public origin value", err.Error())
+			}
+		})
 	}
 }
 

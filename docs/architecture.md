@@ -149,7 +149,9 @@ Storage-only commands load only the SQLite path they need.
 Implemented responsibility: orchestrate GitHub login and callback
 behavior, provider calls, local session creation, refresh-token rotation, CSRF
 proof and Origin checking, replay handling, logout, cookie delivery, and
-in-process opaque access-token validation.
+in-process opaque access-token validation. The auth constructor also rejects
+insecure cookie mode for non-local public origins so direct package wiring keeps
+the same safety invariant as command configuration.
 
 The auth layer should not own reusable resource clients or token-session
 primitives. Provider HTTP calls, high-entropy secret generation, and
