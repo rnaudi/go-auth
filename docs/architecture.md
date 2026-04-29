@@ -137,7 +137,7 @@ Implemented access-token validation flow:
 Implemented responsibility: process startup, dependency wiring, the default
 HTTP server command, and local storage operator commands such as
 `go-auth cleanup`, `go-auth events`, `go-auth revoke-user-sessions`, and
-`go-auth disable-user`.
+`go-auth disable-user` and `go-auth enable-user`.
 
 ### Config Layer
 
@@ -191,8 +191,9 @@ SQLite is the accepted persistence engine. The current schema creates:
 - safe session lifecycle events
 
 Any password, additional upstream provider, OIDC provider, operator account
-lifecycle beyond local disablement and session revocation, or general audit
-model beyond the MVP needs a spec and likely an ADR before implementation.
+lifecycle beyond local disablement, enablement, and session revocation, or
+general audit model beyond the MVP needs a spec and likely an ADR before
+implementation.
 
 ## Operational Concerns
 
@@ -220,6 +221,10 @@ local user as `operator_revoke` and revoke associated access-token rows.
 Operators can run `go-auth disable-user -user-id USER_ID` with the same
 storage-only configuration to set `users.disabled_at`, mark every non-revoked
 token session as `operator_revoke`, and revoke associated access-token rows.
+
+Operators can run `go-auth enable-user -user-id USER_ID` with the same
+storage-only configuration to clear `users.disabled_at` without reviving old
+revoked token sessions or access tokens.
 
 ## Build and Runtime Boundaries
 

@@ -305,7 +305,9 @@ Operator tooling includes explicit local user-wide session revocation through
 `go-auth revoke-user-sessions`, as recorded in
 `docs/designs/0012-operator-user-session-revocation.md`, and local user
 disablement through `go-auth disable-user`, as recorded in
-`docs/designs/0013-operator-user-disable-command.md`.
+`docs/designs/0013-operator-user-disable-command.md`. Local user enablement is
+recorded in `docs/designs/0014-operator-user-enable-command.md` and does not
+revive old revoked token sessions.
 
 ## Replay Detection
 

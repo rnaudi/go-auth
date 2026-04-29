@@ -150,12 +150,11 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 
 ### Negative
 
-- There is still no supported operator command for enabling users.
+- There is still no provider-login lookup for account lifecycle commands.
 
 ## Design Drift
 
 Revisit this design if:
 
-- user-enable operator commands are added
 - disabled users should trigger behavior beyond local session revocation
 - account-protection policy adds audit events or notification behavior

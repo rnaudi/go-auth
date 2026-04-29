@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -638,6 +639,109 @@ func TestDisableUserAllowsNoop(t *testing.T) {
 	}
 	if got, want := disablement.AccessTokensRevoked, int64(0); got != want {
 		t.Fatalf("AccessTokensRevoked = %d, want %d", got, want)
+	}
+}
+
+func TestEnableUserEnablesFutureLoginWithoutRevivingSessions(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	first := testLoginSession("one", now)
+	result, err := store.CreateLoginSession(t.Context(), first)
+	if err != nil {
+		t.Fatalf("first CreateLoginSession() error = %v", err)
+	}
+
+	if _, err := store.DisableUser(t.Context(), result.UserID, now.Add(time.Minute)); err != nil {
+		t.Fatalf("DisableUser() error = %v", err)
+	}
+
+	enabledAt := now.Add(2 * time.Minute)
+	enablement, err := store.EnableUser(t.Context(), result.UserID, enabledAt)
+	if err != nil {
+		t.Fatalf("EnableUser() error = %v", err)
+	}
+	if got, want := enablement.UsersEnabled, int64(1); got != want {
+		t.Fatalf("UsersEnabled = %d, want %d", got, want)
+	}
+
+	var disabledAt sql.NullString
+	var updatedAt string
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT disabled_at, updated_at
+FROM users
+WHERE id = ?`,
+		result.UserID,
+	).Scan(&disabledAt, &updatedAt); err != nil {
+		t.Fatalf("query enabled user: %v", err)
+	}
+	if disabledAt.Valid {
+		t.Fatalf("disabled_at = %q, want null", disabledAt.String)
+	}
+	if got, want := updatedAt, formatTime(enabledAt); got != want {
+		t.Fatalf("updated_at = %q, want %q", got, want)
+	}
+
+	var revokedSessions int
+	if err := store.db.QueryRowContext(t.Context(), `
+SELECT count(*)
+FROM token_sessions
+WHERE user_id = ? AND revoked_at IS NOT NULL`,
+		result.UserID,
+	).Scan(&revokedSessions); err != nil {
+		t.Fatalf("query revoked token sessions: %v", err)
+	}
+	if got, want := revokedSessions, 1; got != want {
+		t.Fatalf("revoked token sessions = %d, want %d", got, want)
+	}
+
+	validation, err := store.ValidateAccessToken(t.Context(), first.AccessTokenHash, now.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("ValidateAccessToken() error = %v", err)
+	}
+	if validation.Active {
+		t.Fatal("old ValidateAccessToken() Active = true, want false")
+	}
+
+	second := testLoginSession("two", now.Add(3*time.Minute))
+	second.ProviderUser.ID = first.ProviderUser.ID
+	secondResult, err := store.CreateLoginSession(t.Context(), second)
+	if err != nil {
+		t.Fatalf("second CreateLoginSession() error = %v", err)
+	}
+	if got, want := secondResult.UserID, result.UserID; got != want {
+		t.Fatalf("second result UserID = %q, want %q", got, want)
+	}
+
+	validation, err = store.ValidateAccessToken(t.Context(), second.AccessTokenHash, now.Add(4*time.Minute))
+	if err != nil {
+		t.Fatalf("new ValidateAccessToken() error = %v", err)
+	}
+	if !validation.Active {
+		t.Fatal("new ValidateAccessToken() Active = false, want true")
+	}
+
+	secondEnablement, err := store.EnableUser(t.Context(), result.UserID, enabledAt.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("second EnableUser() error = %v", err)
+	}
+	if got, want := secondEnablement.UsersEnabled, int64(0); got != want {
+		t.Fatalf("second UsersEnabled = %d, want %d", got, want)
+	}
+}
+
+func TestEnableUserAllowsNoop(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := time.Date(2026, 4, 28, 10, 0, 0, 0, time.UTC)
+	enablement, err := store.EnableUser(t.Context(), "usr_missing", now)
+	if err != nil {
+		t.Fatalf("EnableUser() error = %v", err)
+	}
+	if got, want := enablement.UsersEnabled, int64(0); got != want {
+		t.Fatalf("UsersEnabled = %d, want %d", got, want)
 	}
 }
 

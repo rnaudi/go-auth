@@ -126,9 +126,9 @@ This adds one local command and one SQLite storage method. It does not change
 browser HTTP endpoints, cookies, token formats, cleanup retention, session
 events, or provider integration.
 
-This command deliberately does not add `enable-user`. Enabling has different
-security consequences and needs its own design, especially around whether old
-provider links and sessions may become usable again.
+Enablement is covered by
+`docs/designs/0014-operator-user-enable-command.md`. Enabling deliberately does
+not revive old sessions.
 
 ## Alternatives Considered
 
@@ -142,7 +142,7 @@ provider links and sessions may become usable again.
 ### Disable Without Session Revocation
 
 - benefits: fewer row updates
-- drawbacks: a future enable workflow could reactivate old sessions if it only
+- drawbacks: an unsafe enable workflow could reactivate old sessions if it only
   clears `disabled_at`
 - decision: reject
 
@@ -153,12 +153,11 @@ provider links and sessions may become usable again.
   disappear
 - decision: reject
 
-### Enable Command in the Same Slice
+### Enable and Revive Sessions
 
-- benefits: symmetric operator surface
-- drawbacks: enablement requires separate policy for old sessions, provider
-  links, and account recovery
-- decision: defer
+- benefits: restores prior browser sessions without another login
+- drawbacks: revalidates credentials that disablement intentionally revoked
+- decision: reject
 
 ## Implementation Notes
 
@@ -191,13 +190,12 @@ go build -mod=vendor -tags libsqlite3 -o /tmp/go-auth ./cmd/go-auth
 ### Negative
 
 - Operators still need the local user ID from a safe source.
-- Re-enabling users remains a future account lifecycle feature.
+- There is no provider-login lookup or user-facing recovery workflow.
 
 ## Design Drift
 
 Revisit this design if:
 
-- user enable commands are added
 - account recovery or notification workflows are added
 - operator HTTP APIs are introduced
 - disablement needs provider-login or provider-ID lookup

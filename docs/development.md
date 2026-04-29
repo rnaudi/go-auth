@@ -214,6 +214,15 @@ The command sets `users.disabled_at`, marks non-revoked token sessions with
 `operator_revoke`, marks associated access tokens revoked, and prints only
 aggregate counts.
 
+Enable one local user with only `GO_AUTH_DATABASE_PATH` set:
+
+```bash
+go-auth enable-user -user-id usr_example
+```
+
+The command clears `users.disabled_at` and prints only aggregate counts. It
+does not revive old token sessions or access tokens.
+
 ## Workflow
 
 Use `jj` for version control and Beads (`bd`) for issue tracking. The

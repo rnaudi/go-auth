@@ -48,6 +48,8 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 			return runEvents(ctx, args[1:], lookup, stdout, stderr)
 		case "disable-user":
 			return runDisableUser(ctx, args[1:], lookup, stdout, stderr)
+		case "enable-user":
+			return runEnableUser(ctx, args[1:], lookup, stdout, stderr)
 		case "revoke-user-sessions":
 			return runRevokeUserSessions(ctx, args[1:], lookup, stdout, stderr)
 		default:
@@ -59,7 +61,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N] | disable-user -user-id USER_ID | revoke-user-sessions -user-id USER_ID]")
+	fmt.Fprintln(w, "usage: go-auth [cleanup | events [-limit N] | disable-user -user-id USER_ID | enable-user -user-id USER_ID | revoke-user-sessions -user-id USER_ID]")
 }
 
 func runServer(ctx context.Context, lookup func(string) (string, bool), stderr io.Writer) int {
@@ -243,6 +245,55 @@ func runDisableUser(ctx context.Context, args []string, lookup func(string) (str
 	}
 	if _, err := fmt.Fprintf(stdout, "access_tokens_revoked=%d\n", result.AccessTokensRevoked); err != nil {
 		fmt.Fprintf(stderr, "go-auth: write disable result: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runEnableUser(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	var userID string
+	flags := flag.NewFlagSet("go-auth enable-user", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&userID, "user-id", "", "local user ID")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		usage(stderr)
+		return 2
+	}
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		fmt.Fprintln(stderr, "go-auth: enable-user requires -user-id")
+		return 2
+	}
+
+	cfg, err := config.LoadStorage(lookup)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: %v\n", err)
+		return 2
+	}
+
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: open storage: %v\n", err)
+		return 1
+	}
+	defer closeStore(store, stderr)
+
+	if err := store.Migrate(ctx); err != nil {
+		fmt.Fprintf(stderr, "go-auth: migrate storage: %v\n", err)
+		return 1
+	}
+
+	result, err := store.EnableUser(ctx, userID, time.Now().UTC())
+	if err != nil {
+		fmt.Fprintf(stderr, "go-auth: enable user: %v\n", err)
+		return 1
+	}
+
+	if _, err := fmt.Fprintf(stdout, "users_enabled=%d\n", result.UsersEnabled); err != nil {
+		fmt.Fprintf(stderr, "go-auth: write enable result: %v\n", err)
 		return 1
 	}
 	return 0

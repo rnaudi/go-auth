@@ -25,6 +25,11 @@ type UserDisablement struct {
 	AccessTokensRevoked  int64
 }
 
+// UserEnablement reports how many rows a user enablement changed.
+type UserEnablement struct {
+	UsersEnabled int64
+}
+
 // CreateOAuthFlow stores an in-progress OAuth flow.
 func (s *Store) CreateOAuthFlow(ctx context.Context, flow auth.Flow) error {
 	_, err := s.db.ExecContext(ctx, `
@@ -459,6 +464,32 @@ WHERE id = ?
 		TokenSessionsRevoked: revocation.TokenSessionsRevoked,
 		AccessTokensRevoked:  revocation.AccessTokensRevoked,
 	}, nil
+}
+
+// EnableUser enables userID without changing token-session revocation state.
+func (s *Store) EnableUser(ctx context.Context, userID string, now time.Time) (UserEnablement, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return UserEnablement{}, fmt.Errorf("user id is required")
+	}
+
+	res, err := s.db.ExecContext(ctx, `
+UPDATE users
+SET disabled_at = NULL,
+	updated_at = ?
+WHERE id = ?
+	AND disabled_at IS NOT NULL`,
+		formatTime(now),
+		userID,
+	)
+	if err != nil {
+		return UserEnablement{}, fmt.Errorf("enable user: %w", err)
+	}
+	enabled, err := res.RowsAffected()
+	if err != nil {
+		return UserEnablement{}, fmt.Errorf("count enabled users: %w", err)
+	}
+	return UserEnablement{UsersEnabled: enabled}, nil
 }
 
 func revokeUserSessions(ctx context.Context, tx *sql.Tx, userID string, now time.Time) (UserSessionRevocation, error) {
